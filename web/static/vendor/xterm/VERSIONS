@@ -1,0 +1,3 @@
+xterm.js vendored from npm, MIT (see LICENSE and LICENSE.addon-*):
+@xterm/xterm 6.0.0, @xterm/addon-fit 0.11.0, @xterm/addon-web-links 0.12.0
+Files are the packages' lib/*.mjs (renamed to .js so they are served as JavaScript everywhere) and css/xterm.css, with the sourceMappingURL line removed.

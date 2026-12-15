@@ -7,5 +7,6 @@ build:
 	$(GO) build -ldflags "-X main.version=$(VERSION)" -o $(BIN) ./cmd/homeservermanager
 test:
 	$(GO) vet ./... && $(GO) test ./...
+	node --no-warnings --test web/proc_test.mjs
 run: build
 	$(BIN) serve
