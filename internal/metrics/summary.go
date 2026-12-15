@@ -42,7 +42,7 @@ func (s *SysReader) Read(procs int) Summary {
 			var tot, idle uint64
 			for i, v := range f[1:] {
 				n, _ := strconv.ParseUint(v, 10, 64)
-				if i >= 8 { // guest columns are already inside user/nice
+				if i >= 8 { // guest columns left out on the understanding that user/nice already count them; not checked in the kernel source
 					break
 				}
 				tot += n

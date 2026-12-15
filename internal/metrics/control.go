@@ -44,7 +44,7 @@ func (p *Procs) Signal(pid int, name string) error {
 	return syscall.Kill(pid, sig)
 }
 
-// Renice sets the nice value (-20..19); the kernel refuses lowering it without privilege.
+// Renice sets the nice value (-20..19); lowering it needs CAP_SYS_NICE or a high enough RLIMIT_NICE (setpriority(2)).
 func (p *Procs) Renice(pid, nice int) error {
 	if nice < -20 || nice > 19 {
 		return fmt.Errorf("nice %d out of range -20..19", nice)

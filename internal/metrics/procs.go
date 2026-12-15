@@ -15,8 +15,8 @@ import (
 	"time"
 )
 
-// clockTick is the kernel's USER_HZ. shortcut: hardcoded 100 (true on every
-// mainstream Linux build), upgrade if a target ever reports otherwise.
+// clockTick is the kernel's USER_HZ. shortcut: hardcoded 100 (getconf CLK_TCK on the
+// Fedora dev machine; not checked elsewhere), read it with sysconf if a target differs.
 const clockTick = 100
 
 // Proc is one row of the process table. Rates are -1 when /proc/<pid>/io is not readable.
@@ -30,7 +30,7 @@ type Proc struct {
 	State    string  `json:"state"`
 	Threads  int     `json:"threads"`
 	Nice     int     `json:"nice"`
-	CPU      float64 `json:"cpu"` // percent of one core, like top
+	CPU      float64 `json:"cpu"` // percent of one core, like top in Irix mode (man top)
 	RSS      uint64  `json:"rss"`
 	Shared   uint64  `json:"shared"`
 	ReadBps  float64 `json:"readBps"`
