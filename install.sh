@@ -182,7 +182,7 @@ $SUDO systemctl daemon-reload
 if ! systemctl is-active -q firewalld 2>/dev/null; then
 	ssh_ports="$($SUDO sshd -T 2>/dev/null | awk '/^port /{print $2}' || true) 22"
 	for p in $ssh_ports; do $SUDO ufw allow "$p/tcp" >/dev/null || die "could not allow SSH in ufw"; done
-	ufw_was=$($SUDO ufw status)
+	ufw_was=$($SUDO env LC_ALL=C ufw status)
 	$SUDO ufw --force enable >/dev/null || die "could not enable ufw"
 	if [[ $ufw_was == *inactive* ]]; then
 		say "Turned on the ufw firewall. Allowed: SSH, and port $PORT from the LAN."
