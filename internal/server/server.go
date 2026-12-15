@@ -2,16 +2,14 @@
 package server
 
 import (
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"io/fs"
-	"net"
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
 
+	"github.com/DaraSamii/HomeServerManager/internal/auth"
 	"github.com/DaraSamii/HomeServerManager/internal/files"
 	"github.com/DaraSamii/HomeServerManager/internal/metrics"
 	"github.com/DaraSamii/HomeServerManager/internal/term"
@@ -23,11 +21,16 @@ type Deps struct {
 	Sys   *metrics.SysReader
 	UID   int
 	UI    fs.FS
-	// Token is the start-up secret; the page trades ?token= for a cookie. shortcut: one shared secret, replace with PAM login in M1.
-	Token string
-	Dash  *metrics.Collector
-	Files *files.Files
-	Term  *term.Manager
+	// PasswordFile holds this instance's password hash (auth.SetPassword).
+	PasswordFile string
+	// Sessions keeps who is signed in. Cookie names the session cookie: "hsm_<port>", so two instances on one host do not clash.
+	Sessions *auth.Sessions
+	Cookie   string
+	Dash     *metrics.Collector
+	Files    *files.Files
+	Term     *term.Manager
+	// Hosts are the names, besides IP addresses, that the server answers to (see auth.KnownHost).
+	Hosts []string
 	// ConfigDir keeps the uploaded wallpaper; empty turns the upload off.
 	ConfigDir string
 }
@@ -67,35 +70,9 @@ func New(d Deps) http.Handler {
 	if d.ConfigDir != "" {
 		wallpaper(mux, d.ConfigDir)
 	}
+	loginRoutes(mux, d)
 	mux.Handle("/", http.FileServerFS(d.UI))
-	return secure(auth(d.Token, mux))
-}
-
-const cookieName = "hsm_token"
-
-// auth trades a correct ?token= for an HttpOnly cookie and requires that cookie on every API route but health.
-// The static UI files hold no data, so they load without it and show a "use the start-up link" notice on 401.
-func auth(token string, next http.Handler) http.Handler {
-	ok := func(v string) bool { return token != "" && subtle.ConstantTimeCompare([]byte(v), []byte(token)) == 1 }
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if q := r.URL.Query().Get("token"); q != "" && r.Method == http.MethodGet {
-			if !ok(q) {
-				http.Error(w, "wrong token", http.StatusUnauthorized)
-				return
-			}
-			http.SetCookie(w, &http.Cookie{Name: cookieName, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
-			http.Redirect(w, r, r.URL.Path, http.StatusSeeOther) // drop the token from the address bar and history
-			return
-		}
-		if strings.HasPrefix(r.URL.Path, "/api/") && r.URL.Path != "/api/health" {
-			c, err := r.Cookie(cookieName)
-			if err != nil || !ok(c.Value) {
-				writeJSON(w, 401, map[string]string{"error": "open the link the server printed at start-up"})
-				return
-			}
-		}
-		next.ServeHTTP(w, r)
-	})
+	return auth.LocalOnly(auth.KnownHost(d.Hosts, secure(requireSession(d, mux))))
 }
 
 // secure adds headers and the CSRF guard: a state-changing request must be JSON and come from the page's own origin.
@@ -156,20 +133,4 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
 	json.NewEncoder(w).Encode(v)
-}
-
-// CheckLoopback refuses any listen address that is not a loopback IP. There is no login yet (M1),
-// so the server must not be reachable from the network.
-func CheckLoopback(addr string) error {
-	host, _, err := net.SplitHostPort(addr)
-	if err != nil {
-		return err
-	}
-	if host == "localhost" {
-		return nil
-	}
-	if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
-		return errors.New("refusing to listen on " + addr + ": no login exists yet, use a loopback address")
-	}
-	return nil
 }
