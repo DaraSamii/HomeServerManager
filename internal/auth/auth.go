@@ -1,116 +1,59 @@
-// Package auth holds the instance password, login sessions, the failed-login limit and the LAN address filter.
-// Each Linux user runs their own instance, so there is one password per instance and no user name.
+// Package auth holds login sessions, the failed-login limit and the LAN address filter. Passwords are checked by PAM
+// (package pam); a session remembers which Linux user signed in.
 package auth
 
 import (
-	"crypto/pbkdf2"
 	"crypto/rand"
-	"crypto/sha256"
-	"crypto/subtle"
-	"encoding/base64"
-	"errors"
-	"fmt"
 	"net"
 	"net/http"
-	"os"
-	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
 )
 
-// iterations makes one check cost about 80 ms of CPU on the dev laptop (TestPassword logs it); the login limit caps how often that is paid.
-const iterations = 600_000
-
-// ErrNoPassword means `homeservermanager passwd` was never run for this instance.
-var ErrNoPassword = errors.New("no password set: run `homeservermanager passwd`")
-
-// SetPassword stores a salted PBKDF2-SHA256 hash of pw in path (mode 0600), replacing any old one.
-func SetPassword(path, pw string) error {
-	if len(pw) < 8 {
-		return errors.New("use at least 8 characters")
-	}
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	key, err := pbkdf2.Key(sha256.New, pw, salt, iterations, 32)
-	if err != nil {
-		return err
-	}
-	line := fmt.Sprintf("pbkdf2-sha256$%d$%s$%s\n", iterations, b64(salt), b64(key))
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, []byte(line), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
-}
-
-// CheckPassword reports whether pw matches the hash in path. The file is read on every call, so a new password applies without a restart.
-func CheckPassword(path, pw string) (bool, error) {
-	raw, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return false, ErrNoPassword
-	}
-	if err != nil {
-		return false, err
-	}
-	f := strings.Split(strings.TrimSpace(string(raw)), "$")
-	if len(f) != 4 || f[0] != "pbkdf2-sha256" {
-		return false, errors.New("password file " + path + " is damaged; run `homeservermanager passwd`")
-	}
-	n, err1 := strconv.Atoi(f[1])
-	salt, err2 := base64.RawStdEncoding.DecodeString(f[2])
-	want, err3 := base64.RawStdEncoding.DecodeString(f[3])
-	if err := errors.Join(err1, err2, err3); err != nil || n < 1 || len(want) == 0 {
-		return false, errors.New("password file " + path + " is damaged; run `homeservermanager passwd`")
-	}
-	got, err := pbkdf2.Key(sha256.New, pw, salt, n, len(want))
-	if err != nil {
-		return false, err
-	}
-	return subtle.ConstantTimeCompare(got, want) == 1, nil
-}
-
-func b64(b []byte) string { return base64.RawStdEncoding.EncodeToString(b) }
-
-// Sessions are random IDs with a fixed lifetime.
+// Sessions are random IDs with a fixed lifetime, each tied to the Linux user who signed in.
 // shortcut: kept in memory, so a restart signs everyone out; store them on disk if that gets annoying.
 type Sessions struct {
 	mu  sync.Mutex
-	m   map[string]time.Time // ID -> expiry
+	m   map[string]session
 	ttl time.Duration
 	now func() time.Time
 }
 
-// NewSessions makes a store whose sessions last ttl from sign-in.
-func NewSessions(ttl time.Duration) *Sessions {
-	return &Sessions{m: map[string]time.Time{}, ttl: ttl, now: time.Now}
+type session struct {
+	user string
+	exp  time.Time
 }
 
-// New starts a session and returns its ID.
-func (s *Sessions) New() string {
+// NewSessions makes a store whose sessions last ttl from sign-in.
+func NewSessions(ttl time.Duration) *Sessions {
+	return &Sessions{m: map[string]session{}, ttl: ttl, now: time.Now}
+}
+
+// New starts a session for user and returns its ID.
+func (s *Sessions) New(user string) string {
 	id := rand.Text()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
-	for k, exp := range s.m { // drop expired ones so the map cannot grow without bound
-		if now.After(exp) {
+	for k, v := range s.m { // drop expired ones so the map cannot grow without bound
+		if now.After(v.exp) {
 			delete(s.m, k)
 		}
 	}
-	s.m[id] = now.Add(s.ttl)
+	s.m[id] = session{user, now.Add(s.ttl)}
 	return id
 }
 
-// Valid reports whether id is a live session.
-func (s *Sessions) Valid(id string) bool {
+// User returns the user of a live session.
+func (s *Sessions) User(id string) (string, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	exp, ok := s.m[id]
-	return ok && !s.now().After(exp)
+	v, ok := s.m[id]
+	if !ok || s.now().After(v.exp) {
+		return "", false
+	}
+	return v.user, true
 }
 
 // End signs a session out.
