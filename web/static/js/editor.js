@@ -26,7 +26,7 @@ export async function edit(e, saved) {
 
   const d = document.createElement('dialog');
   d.className = 'ed';
-  d.innerHTML = `<header class="ed-h">${icon('file')}<b class="ed-n"></b><span class="ed-dot" title="Unsaved changes" hidden></span><span class="faint ed-p"></span>
+  d.innerHTML = `<header class="ed-h">${icon('file')}<b class="ed-n"></b><span class="badge ed-dot" title="The text differs from the saved file" hidden>Unsaved</span><span class="faint ed-p"></span>
       <span class="ed-tools">
         <button class="btn ghost icon" data-a="find" title="Find and replace (Ctrl+F, Ctrl+H)">${icon('search')}</button>
         <button class="btn ghost icon" data-a="line" title="Go to line (Ctrl+G)">${icon('list')}</button>

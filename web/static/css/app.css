@@ -337,7 +337,7 @@ td.heat{background:linear-gradient(to left,color-mix(in srgb,var(--accent) calc(
 .ed-h>.ic{flex:none;color:var(--text-3)}
 .ed-n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40%}
 .ed-p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;font-size:var(--fs-xs)}
-.ed-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.ed-dot{flex:none}.ed-dot::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--warning)}
 .ed-tools{margin-left:auto;display:flex;align-items:center;gap:2px;flex:none}
 .ed-tools .primary{margin:0 6px}
 .ed-find{display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap}
