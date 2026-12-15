@@ -35,7 +35,12 @@ type workers struct {
 	setCreds bool // false in dev mode: the worker runs as the same user as the front
 	mu       sync.Mutex
 	run      map[string]*worker
+	failed   map[string]time.Time // when a user's worker last exited within a few seconds of its start
+	closed   bool                 // set by stopAll: no new workers
 }
+
+// retryAfter is how long a user's crashing worker is not restarted, so open tabs do not fork one every request.
+const retryAfter = 10 * time.Second
 
 type worker struct {
 	http.Handler
@@ -46,8 +51,14 @@ type worker struct {
 func (ws *workers) get(name string) (http.Handler, error) {
 	ws.mu.Lock()
 	defer ws.mu.Unlock()
+	if ws.closed {
+		return nil, errors.New("the server is stopping")
+	}
 	if w := ws.run[name]; w != nil {
 		return w, nil
+	}
+	if t, ok := ws.failed[name]; ok && time.Since(t) < retryAfter {
+		return nil, errors.New("your session on the server failed to start; see the server log")
 	}
 	a, ok := ws.accts[name]
 	if !ok {
@@ -122,6 +133,7 @@ func (ws *workers) start(a account) (*worker, error) {
 		return nil, err
 	}
 	log.Printf("worker for %s started (pid %d, uid %d)", a.name, cmd.Process.Pid, a.uid)
+	started := time.Now()
 
 	tr := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
@@ -145,6 +157,7 @@ func (ws *workers) start(a account) (*worker, error) {
 		for sc.Scan() {
 			log.Printf("[%s] %s", a.name, sc.Text())
 		}
+		io.Copy(io.Discard, out) // after a line over 64 KiB: keep draining so the worker does not die of SIGPIPE
 		out.Close()
 		err := cmd.Wait() // after the output is read, as exec.Cmd asks
 		log.Printf("worker for %s exited: %v", a.name, err)
@@ -155,6 +168,9 @@ func (ws *workers) start(a account) (*worker, error) {
 		if ws.run[a.name] == w {
 			delete(ws.run, a.name) // the next request starts a new one
 		}
+		if time.Since(started) < 3*time.Second {
+			ws.failed[a.name] = time.Now()
+		}
 		ws.mu.Unlock()
 	}()
 	return w, nil
@@ -163,6 +179,7 @@ func (ws *workers) start(a account) (*worker, error) {
 // stopAll asks every worker to exit (each closes its terminals first) and waits up to 3 s for them.
 func (ws *workers) stopAll() {
 	ws.mu.Lock()
+	ws.closed = true
 	var all []*worker
 	for _, w := range ws.run {
 		w.stdin.Close()
@@ -181,7 +198,9 @@ func (ws *workers) stopAll() {
 
 // runWorker serves the API as the current user on the listener passed as fd 3, until stdin closes.
 func runWorker() error {
-	ln, err := net.FileListener(os.NewFile(3, "listener"))
+	f := os.NewFile(3, "listener")
+	ln, err := net.FileListener(f) // dups the fd with close-on-exec
+	f.Close()                      // so terminal shells do not inherit the socket
 	if err != nil {
 		return err
 	}

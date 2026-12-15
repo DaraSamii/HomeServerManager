@@ -111,7 +111,7 @@ func serve(addr, service, state string, root bool, accts map[string]account) err
 		}
 		defer os.RemoveAll(sockDir)
 	}
-	ws := &workers{dir: sockDir, accts: accts, setCreds: root, run: map[string]*worker{}}
+	ws := &workers{dir: sockDir, accts: accts, setCreds: root, run: map[string]*worker{}, failed: map[string]time.Time{}}
 	allowed := make([]string, 0, len(accts))
 	for n := range accts {
 		allowed = append(allowed, n)
@@ -119,10 +119,13 @@ func serve(addr, service, state string, root bool, accts map[string]account) err
 	slices.Sort(allowed)
 	check := func(name, password, ip string) error {
 		if _, ok := accts[name]; !ok {
-			time.Sleep(2 * time.Second) // about as long as PAM's fail delay, so the reply time does not tell who is allowed
-			return errors.New("not in -users")
+			time.Sleep(2 * time.Second)               // about as long as PAM's fail delay, so the reply time does not tell who is allowed
+			return errors.New("a name not in -users") // the name itself is not logged: it may be a mistyped password
 		}
-		return pam.Check(service, name, password, ip)
+		if err := pam.Check(service, name, password, ip); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		return nil
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM) // systemd stops with SIGTERM

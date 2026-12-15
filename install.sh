@@ -22,6 +22,7 @@ PORT=""
 USERS=""
 SUDO=sudo
 [ "$(id -u)" -eq 0 ] || [ -n "$ROOT" ] && SUDO=""
+[ -n "$ROOT" ] && echo "note: DESTDIR is set, so this is a test install into $ROOT (unset DESTDIR for a real one)" >&2
 
 say() { printf '\033[1m==> %s\033[0m\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
@@ -36,6 +37,7 @@ while [ $# -gt 0 ]; do
 	esac
 done
 
+[ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ] && die "run ./install.sh without sudo: it builds as you and calls sudo itself"
 [ "$(uname -s)" = Linux ] || die "HomeServerManager runs on Linux only"
 cd "$(dirname "$0")"
 [ -f go.mod ] || die "run this from the HomeServerManager source folder"
@@ -53,9 +55,9 @@ if [ -f "$UNIT" ]; then
 fi
 [ -n "$USERS" ] || USERS=$(id -un)
 for u in ${USERS//,/ }; do
-	[[ "$u" =~ ^[a-z_][a-z0-9_.-]*$ ]] || die "bad user name '$u'"
-	uid=$(getent passwd "$u" | cut -d: -f3 || true)
-	[ -n "$uid" ] || die "no Linux user named $u on this machine"
+	[[ "$u" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || die "bad user name '$u' (the server takes lower-case letters, digits, _ and -, up to 32)"
+	uid=$(awk -F: -v u="$u" '$1 == u { print $3; exit }' /etc/passwd) # /etc/passwd, as the server reads it: no LDAP/SSSD users
+	[ -n "$uid" ] || die "no local Linux user named $u in /etc/passwd"
 	[ "$uid" -ge 1000 ] && [ "$uid" -ne 65534 ] || die "$u is a system account (UID $uid); only normal users (UID 1000 and up) can sign in"
 done
 

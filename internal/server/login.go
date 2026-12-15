@@ -48,13 +48,9 @@ func loginRoutes(mux *http.ServeMux, f Front) {
 			writeJSON(w, 429, map[string]string{"error": "too many wrong passwords, try again in 15 minutes"})
 			return
 		}
-		name := in.User
-		if len(name) > 64 {
-			name = name[:64] // the log line stays short whatever the client sends
-		}
 		// One answer for an unknown user and a wrong password, so the reply does not say which names exist.
 		if err := f.Check(in.User, in.Password, ip); err != nil {
-			log.Printf("login: refused %q from %s: %v", name, ip, err)
+			log.Printf("login: refused from %s: %v", ip, err) // Check names the user only if they are allowed
 			writeJSON(w, 401, map[string]string{"error": "wrong user name or password"})
 			return
 		}
