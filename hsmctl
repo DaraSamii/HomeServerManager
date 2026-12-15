@@ -6,29 +6,57 @@
 #   hsmctl stop            stop it now and do not start it at boot (turn it off)
 #   hsmctl restart         restart it (open terminals close)
 #   hsmctl port 8790       move it to another port, and the firewall with it
+#   hsmctl users           list the Linux users who may sign in
+#   hsmctl users add NAME  let another Linux user sign in (users remove NAME: take one away)
+#   hsmctl config          show the settings file
 #   hsmctl logs [-f]       show the log (-f: keep following it)
+#   hsmctl update          pull the newest source with git and run install.sh again (run as your normal user)
+#   hsmctl version         show the installed version
 #   hsmctl uninstall       remove the service, program, settings and logs (users' own files are not touched)
 set -euo pipefail
 
 NAME=homeservermanager
 ROOT=${DESTDIR:-} # test hook: work on files below this folder instead of /
 UNIT="$ROOT/etc/systemd/system/$NAME.service"
+CONF="$ROOT/etc/$NAME/$NAME.conf"
 LOG="$ROOT/var/log/$NAME/$NAME.log"
 STATE="$ROOT/var/lib/$NAME"
 SUDO=sudo
 [ "$(id -u)" -eq 0 ] || [ -n "$ROOT" ] && SUDO=""
-[ -n "$ROOT" ] && echo "note: DESTDIR is set, so hsmctl works on the test files in $ROOT" >&2
+[ -n "$ROOT" ] && [ "${1:-}" != check-user ] && [ "${1:-}" != firewall ] && echo "note: DESTDIR is set, so hsmctl works on the test files in $ROOT" >&2
 
 say() { printf '\033[1m==> %s\033[0m\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
-unit_port() { sed -n 's/.*-addr 0\.0\.0\.0:\([0-9]*\).*/\1/p' "$UNIT" 2>/dev/null; }
-in_use() { ss -Htln "sport = :$1" | grep -q .; }
+conf_get() { sed -n "s/^$1=//p" "$CONF" 2>/dev/null; }
+conf_set() { $SUDO sed -i "s|^$1=.*|$1=$2|" "$CONF" && [ "$(conf_get "$1")" = "$2" ] || die "could not set $1 in $CONF"; } # values are checked first: no | in them
+unit_port() { conf_get PORT || true; [ -f "$CONF" ] || sed -n 's/.*-addr 0\.0\.0\.0:\([0-9]*\).*/\1/p' "$UNIT" 2>/dev/null || true; } # no conf: an install older than #13
+in_use() { [ -n "$(ss -Htln "sport = :$1")" ]; }
 check_port() {
 	case "$1" in '' | *[!0-9]*) die "bad port '$1'" ;; esac
 	[ "$1" -ge 1024 ] && [ "$1" -le 65535 ] || die "port must be between 1024 and 65535"
 }
-need_unit() { [ -f "$UNIT" ] || die "HomeServerManager is not installed (run ./install.sh from its source folder)"; }
+need_unit() { [ -f "$UNIT" ] && [ -f "$CONF" ] || die "HomeServerManager is not installed (run ./install.sh from its source folder)"; }
+
+# check_user NAME: dies unless NAME is a normal local Linux user the server accepts. install.sh uses it too.
+check_user() {
+	local uid
+	[[ "$1" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || die "bad user name '$1' (the server takes lower-case letters, digits, _ and -, up to 32)"
+	uid=$(awk -F: -v u="$1" '$1 == u { print $3; exit }' /etc/passwd) # /etc/passwd, as the server reads it: no LDAP/SSSD users
+	[ -n "$uid" ] || die "no local Linux user named $1 in /etc/passwd"
+	[ "$uid" -ge 1000 ] && [ "$uid" -ne 65534 ] || die "$1 is a system account (UID $uid); only normal users (UID 1000 and up) can sign in"
+}
+
+# apply MESSAGE: restarts the service if it is turned on, so a changed setting takes effect.
+apply() {
+	if systemctl is-enabled -q "$NAME" 2>/dev/null || systemctl is-active -q "$NAME"; then
+		$SUDO systemctl restart "$NAME"
+		wait_up "$(unit_port)"
+		say "$1"
+	else
+		say "$1 The service is off; run 'hsmctl start' to start it."
+	fi
+}
 
 # firewall open|close PORT: changes the port in firewalld or ufw if one of them is running.
 firewall() {
@@ -92,19 +120,42 @@ port)
 	old=$(unit_port)
 	[ "$new" != "$old" ] || { say "Already on port $new."; exit 0; }
 	in_use "$new" && die "port $new is taken by another program"
-	$SUDO sed -i "s/-addr 0\.0\.0\.0:$old /-addr 0.0.0.0:$new /" "$UNIT"
-	[ "$(unit_port)" = "$new" ] || die "could not change the port in $UNIT"
-	$SUDO systemctl daemon-reload
+	conf_set PORT "$new"
 	firewall open "$new" || echo "warning: could not open port $new in the firewall"
 	firewall close "$old"
-	if systemctl is-enabled -q "$NAME" 2>/dev/null; then
-		$SUDO systemctl restart "$NAME"
-		wait_up "$new"
-		say "Moved from port $old to $new."
-		urls
-	else
-		say "Port set to $new. The service is off; run 'hsmctl start' to start it."
-	fi ;;
+	apply "Port changed from $old to $new."
+	if systemctl is-active -q "$NAME"; then urls; fi ;;
+users)
+	need_unit
+	cur=$(conf_get USERS) name=${3:-}
+	case "${2:-}" in
+	"") echo "${cur//,/ }"; exit 0 ;;
+	add)
+		check_user "$name"
+		[[ ",$cur," != *",$name,"* ]] || { say "$name can already sign in."; exit 0; }
+		new="$cur,$name" ;;
+	remove)
+		[[ ",$cur," == *",$name,"* ]] || die "'$name' is not in the list: ${cur//,/ }"
+		new=$(echo ",$cur," | sed "s/,$name,/,/; s/^,//; s/,\$//")
+		[ -n "$new" ] || die "$name is the only user; add another one first" ;;
+	*) die "use: hsmctl users, hsmctl users add NAME, or hsmctl users remove NAME" ;;
+	esac
+	conf_set USERS "$new"
+	apply "These users can sign in: ${new//,/ }." ;;
+config)
+	need_unit
+	say "$CONF"
+	cat "$CONF"
+	echo "(to change it by hand: sudoedit $CONF, then hsmctl restart)" >&2 ;;
+update)
+	need_unit
+	[ "$(id -u)" -ne 0 ] || die "run hsmctl update as your normal user: it builds as you and calls sudo itself"
+	src=$(conf_get SRC)
+	[ -d "$src/.git" ] || die "no git source folder at '$src'; clone it again and run its install.sh"
+	say "Updating the source in $src"
+	git -C "$src" pull --ff-only
+	exec "$src/install.sh" ;;
+version) need_unit; "$ROOT/usr/local/bin/$NAME" version ;;
 logs)
 	[ -f "$LOG" ] || $SUDO test -f "$LOG" || die "no log yet at $LOG"
 	if [ "${2:-}" = -f ]; then $SUDO tail -n 50 -f "$LOG"; else $SUDO tail -n 200 "$LOG"; fi
@@ -114,12 +165,13 @@ uninstall)
 	$SUDO systemctl disable -q --now "$NAME" 2>/dev/null || true
 	[ -n "$port" ] && firewall close "$port"
 	$SUDO rm -f "$UNIT" "$ROOT/etc/pam.d/$NAME" "$ROOT/etc/logrotate.d/$NAME" "$ROOT/usr/local/bin/$NAME"
-	$SUDO rm -rf "$STATE" "$ROOT/var/log/$NAME"
+	$SUDO rm -rf "$STATE" "$ROOT/var/log/$NAME" "$ROOT/etc/$NAME"
 	$SUDO systemctl daemon-reload || true
 	$SUDO rm -f "$ROOT/usr/local/bin/hsmctl"
 	say "HomeServerManager is removed. Users' files and their ~/.config/$NAME folders were not touched." ;;
 url) need_unit; urls ;;
 firewall) firewall "${2:?open or close}" "${3:?port}" ;; # used by install.sh
--h | --help | help | "") sed -n '2,10p' "$0" ;;
+check-user) check_user "${2:-}" ;;                          # used by install.sh
+-h | --help | help | "") sed -n '2,15p' "$0" ;;
 *) die "unknown command $1 (try: hsmctl help)" ;;
 esac

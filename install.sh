@@ -8,7 +8,8 @@
 #   ./install.sh --port 8790        install or update on a given port
 #   ./install.sh --uninstall        remove everything it installed (users' files are not touched)
 #
-# Afterwards, control it with hsmctl: status, start, stop, restart, port N, logs [-f], uninstall.
+# Afterwards, control it with hsmctl: status, start, stop, restart, port N, users [add|remove NAME], config,
+# logs [-f], update, version, uninstall. Settings live in /etc/homeservermanager/homeservermanager.conf.
 set -euo pipefail
 
 NAME=homeservermanager
@@ -16,6 +17,7 @@ ROOT=${DESTDIR:-} # test hook: install below this folder, with no sudo and no se
 BIN="$ROOT/usr/local/bin/$NAME"
 CTL="$ROOT/usr/local/bin/hsmctl"
 UNIT="$ROOT/etc/systemd/system/$NAME.service"
+CONF="$ROOT/etc/$NAME/$NAME.conf"
 PAMF="$ROOT/etc/pam.d/$NAME"
 ROT="$ROOT/etc/logrotate.d/$NAME"
 PORT=""
@@ -32,7 +34,7 @@ while [ $# -gt 0 ]; do
 	--port) PORT="${2:?--port needs a number}"; shift 2 ;;
 	--users) USERS="${2:?--users needs a list like dara,parsa}"; shift 2 ;;
 	--uninstall) exec "$(dirname "$0")/hsmctl" uninstall ;;
-	-h | --help) sed -n '2,11p' "$0"; exit 0 ;;
+	-h | --help) sed -n '2,12p' "$0"; exit 0 ;;
 	*) die "unknown option $1 (try --help)" ;;
 	esac
 done
@@ -66,27 +68,32 @@ if [ -n "$apt" ]; then
 fi
 
 # 1. Users and port: keep what is installed unless told otherwise.
-if [ -f "$UNIT" ]; then
-	[ -n "$USERS" ] || USERS=$(sed -n 's/.*-users \([^ ]*\).*/\1/p' "$UNIT")
-	[ -n "$PORT" ] || PORT=$(sed -n 's/.*-addr 0\.0\.0\.0:\([0-9]*\).*/\1/p' "$UNIT")
+OLD_PORT=""
+if [ -f "$CONF" ]; then
+	OLD_PORT=$(sed -n 's/^PORT=//p' "$CONF")
+	[ -n "$USERS" ] || USERS=$(sed -n 's/^USERS=//p' "$CONF")
+elif [ -f "$UNIT" ]; then # installed before the settings file existed: the values sit in the unit
 	OLD_PORT=$(sed -n 's/.*-addr 0\.0\.0\.0:\([0-9]*\).*/\1/p' "$UNIT")
+	[ -n "$USERS" ] || USERS=$(sed -n 's/.*-users \([^ ]*\).*/\1/p' "$UNIT")
 fi
+[ -n "$PORT" ] || PORT=$OLD_PORT
 [ -n "$USERS" ] || USERS=$(id -un)
+list="" # rebuilt from the checked names, so "a b", "a,,b" and repeats become a clean a,b
 for u in ${USERS//,/ }; do
-	[[ "$u" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || die "bad user name '$u' (the server takes lower-case letters, digits, _ and -, up to 32)"
-	uid=$(awk -F: -v u="$u" '$1 == u { print $3; exit }' /etc/passwd) # /etc/passwd, as the server reads it: no LDAP/SSSD users
-	[ -n "$uid" ] || die "no local Linux user named $u in /etc/passwd"
-	[ "$uid" -ge 1000 ] && [ "$uid" -ne 65534 ] || die "$u is a system account (UID $uid); only normal users (UID 1000 and up) can sign in"
+	./hsmctl check-user "$u"
+	[[ ",$list," == *",$u,"* ]] || list+=",$u"
 done
+USERS=${list#,}
+[ -n "$USERS" ] || die "--users is empty"
 
-in_use() { ss -Htln "sport = :$1" | grep -q .; }
+in_use() { [ -n "$(ss -Htln "sport = :$1")" ]; }
 if [ -z "$PORT" ]; then
 	PORT=8787
 	while in_use "$PORT"; do PORT=$((PORT + 1)); done
 fi
 case "$PORT" in '' | *[!0-9]*) die "bad port '$PORT'" ;; esac
 [ "$PORT" -ge 1024 ] && [ "$PORT" -le 65535 ] || die "port must be between 1024 and 65535"
-if [ "$PORT" != "${OLD_PORT:-}" ] && in_use "$PORT"; then die "port $PORT is taken by another program; run again with --port <another port>"; fi
+if [ "$PORT" != "$OLD_PORT" ] && in_use "$PORT"; then die "port $PORT is taken by another program; run again with --port <another port>"; fi
 
 # 2. Build as you, not as root. Go 1.21 or newer can fetch the toolchain go.mod asks for (GOTOOLCHAIN=auto; some distros turn it off).
 GOV=$(go env GOVERSION | sed 's/^go//')
@@ -98,7 +105,7 @@ CGO_ENABLED=1 GOTOOLCHAIN=auto go build -trimpath -ldflags "-X main.version=$VER
 
 # 3. Install the files. `install` makes new files, so SELinux gives them the folder's label, not the home folder's.
 say "Installing (sudo may ask for your password)"
-$SUDO mkdir -p "$(dirname "$BIN")" "$(dirname "$UNIT")" "$(dirname "$PAMF")" "$(dirname "$ROT")"
+$SUDO mkdir -p "$(dirname "$BIN")" "$(dirname "$UNIT")" "$(dirname "$PAMF")" "$(dirname "$ROT")" "$(dirname "$CONF")"
 $SUDO install -m 0755 bin/$NAME "$BIN"
 $SUDO install -m 0755 hsmctl "$CTL"
 
@@ -114,6 +121,16 @@ else
 fi
 printf '#%%PAM-1.0\n# HomeServerManager sign-in; written by install.sh\n%s\n' "$pam" | $SUDO tee "$PAMF" >/dev/null
 
+# Settings: the service reads them at every start (EnvironmentFile=), and hsmctl changes them.
+$SUDO tee "$CONF" >/dev/null <<EOF
+# HomeServerManager settings, read by the service when it starts.
+# Change them with hsmctl (port N, users add|remove NAME). After editing by hand, run: hsmctl restart
+PORT=$PORT
+USERS=$USERS
+# The source folder, used by hsmctl update
+SRC=$PWD
+EOF
+
 # Service. No ProtectSystem, PrivateTmp or NoNewPrivileges: the terminal runs users' shells, and sudo must work there.
 $SUDO tee "$UNIT" >/dev/null <<EOF
 [Unit]
@@ -122,7 +139,8 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-ExecStart="/usr/local/bin/$NAME" serve -addr 0.0.0.0:$PORT -users $USERS
+EnvironmentFile=/etc/$NAME/$NAME.conf
+ExecStart="/usr/local/bin/$NAME" serve -addr 0.0.0.0:\${PORT} -users \${USERS}
 Restart=on-failure
 RestartSec=3
 RuntimeDirectory=$NAME
@@ -161,10 +179,14 @@ fi
 
 # 5. Start, open the firewall, and wait until it answers.
 $SUDO systemctl daemon-reload
+"$CTL" firewall open "$PORT" || echo "warning: could not open port $PORT in the firewall, so other computers cannot connect"
+if [ -n "$OLD_PORT" ] && [ "$OLD_PORT" != "$PORT" ]; then "$CTL" firewall close "$OLD_PORT"; fi
+if [ -n "$OLD_PORT" ] && ! systemctl is-enabled -q "$NAME" 2>/dev/null && ! systemctl is-active -q "$NAME"; then
+	say "Updated. The service was turned off (hsmctl stop), so it stays off; run 'hsmctl start' to turn it on."
+	exit 0
+fi
 $SUDO systemctl enable -q "$NAME"
 if systemctl is-active -q "$NAME"; then $SUDO systemctl restart "$NAME"; else $SUDO systemctl start "$NAME"; fi
-"$CTL" firewall open "$PORT" || echo "warning: could not open port $PORT in the firewall, so other computers cannot connect"
-if [ -n "${OLD_PORT:-}" ] && [ "$OLD_PORT" != "$PORT" ]; then "$CTL" firewall close "$OLD_PORT"; fi
 for _ in $(seq 20); do
 	curl -skf "https://127.0.0.1:$PORT/api/health" >/dev/null && break
 	sleep 0.5
@@ -175,7 +197,16 @@ echo
 say "HomeServerManager is running on port $PORT. These users can sign in: $USERS"
 "$CTL" url
 echo
-echo "Control it with: hsmctl status | stop | start | restart | port <number> | logs [-f] | uninstall"
-echo "Log file: /var/log/$NAME/$NAME.log"
+cat <<EOF
+It runs in the background as the system service '$NAME' and starts at every boot. Control it with hsmctl:
+  hsmctl status                  is it running, and where
+  hsmctl stop | start | restart  turn it off (also at boot), turn it on, restart it
+  hsmctl port 8790               move it to another port
+  hsmctl users add NAME          let another Linux user sign in (also: users, users remove NAME)
+  hsmctl config                  show the settings in /etc/$NAME/$NAME.conf
+  hsmctl logs [-f]               read or follow the log, /var/log/$NAME/$NAME.log
+  hsmctl update                  get the newest version with git and reinstall
+  hsmctl uninstall               remove it (users' files stay)
+EOF
 command -v ffmpeg >/dev/null || echo "note: ffmpeg is not installed, so Files shows no video previews"
 command -v pdftoppm >/dev/null || echo "note: pdftoppm (poppler-utils) is not installed, so Files shows no PDF previews"

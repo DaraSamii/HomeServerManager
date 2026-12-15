@@ -16,22 +16,28 @@ Everything sits behind a sign-in page that checks your Linux password through PA
 
 ## Install
 
-On the server, as a normal user who can use sudo:
+On the server, as a normal user who can use sudo, with one line:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/DaraSamii/HomeServerManager/main/get.sh | bash -s -- --users alice,bob
+```
+
+Leave out `-s -- --users alice,bob` to let only yourself sign in. `get.sh` installs git if it is missing, downloads the source into `~/HomeServerManager` (or updates it), and runs `install.sh` there. Read it first if you like: it is 40 lines. The same by hand:
 
 ```sh
 git clone https://github.com/DaraSamii/HomeServerManager
 cd HomeServerManager
-./install.sh --users alice,bob   # leave out --users to let only yourself sign in
+./install.sh --users alice,bob
 ```
 
-You need Linux with systemd and git. If Go, gcc, curl, iproute or the PAM headers are missing, the script installs them with apt (Debian/Ubuntu) or dnf (Fedora) and sudo asks for your password. Go must be 1.21 or newer (Debian 13 and Ubuntu 24.04 ship newer ones).
+You need Linux with systemd. If Go, gcc, curl, iproute or the PAM headers are missing, the script installs them with apt (Debian/Ubuntu) or dnf (Fedora) and sudo asks for your password. Go must be 1.21 or newer, so that it can download the exact Go version the project asks for (this needs internet on the first build).
 
 The script:
 
 1. builds the program as you (Go downloads the exact toolchain it needs the first time),
 2. with sudo, installs it to `/usr/local/bin/homeservermanager`, with the `hsmctl` control script next to it,
-3. writes `/etc/pam.d/homeservermanager`, which uses the same password checks as a normal login (`password-auth` on Fedora, `common-auth` on Debian/Ubuntu),
-4. starts the `homeservermanager` system service on port 8787, or the next free port, and enables it at boot,
+3. writes the settings file `/etc/homeservermanager/homeservermanager.conf` (port, users, source folder) and `/etc/pam.d/homeservermanager`, which uses the same password checks as a normal login (`password-auth` on Fedora, `common-auth` on Debian/Ubuntu),
+4. starts the `homeservermanager` system service in the background on port 8787, or the next free port, and enables it at boot,
 5. opens the port in firewalld or ufw if one is running,
 6. prints the addresses to open and the certificate fingerprint:
 
@@ -55,13 +61,16 @@ Copy an address into the browser on your PC. The browser warns that the certific
 | Turn it back on | `hsmctl start` |
 | Restart (open terminals close) | `hsmctl restart` |
 | Move it to another port (moves the firewall rule too) | `hsmctl port 8790` |
+| Who may sign in? | `hsmctl users` |
+| Let another Linux user sign in, or stop one | `hsmctl users add carol`, `hsmctl users remove bob` |
+| Show the settings | `hsmctl config` |
 | Read the log, or follow it | `hsmctl logs`, `hsmctl logs -f` |
+| Update to the newest version (keeps the port and the users) | `hsmctl update` (as your normal user) |
+| Show the installed version | `hsmctl version` |
 | Remove it | `hsmctl uninstall` (users' files are not touched) |
-| Update | `git pull && ./install.sh` (keeps the port and the user list) |
-| Change who may sign in | `./install.sh --users alice,bob,carol` |
 | New certificate (e.g. the server got a new IP) | `sudo rm /var/lib/homeservermanager/*.pem`, then `hsmctl restart` |
 
-`hsmctl` uses sudo itself when you are not root.
+`hsmctl` uses sudo itself when you are not root. Port and user changes restart the service, which closes open terminals. The settings file holds `PORT`, `USERS` and `SRC` (the source folder `hsmctl update` pulls); if you edit it by hand (`sudoedit /etc/homeservermanager/homeservermanager.conf`), run `hsmctl restart` afterwards.
 
 **Logs:** every sign-in, refused sign-in, sign-out, request (except the dashboard's and process table's polling), helper start and stop goes to `/var/log/homeservermanager/homeservermanager.log`, and also to the system journal (`journalctl -u homeservermanager`). logrotate rotates the file weekly and keeps 8 weeks.
 
@@ -114,7 +123,7 @@ make run                       # serves http://127.0.0.1:18787
 ## What is not checked yet
 
 - **Tested on:** Fedora 44 (x86_64) with Chrome and Brave. Not tested: Debian, Ubuntu, arm64, Firefox, Safari or phones. The screenshots come from headless Brave.
-- **install.sh and hsmctl** were tested with a scratch install folder, inside a user namespace, and with stand-ins for `sudo`, `systemctl`, `firewall-cmd`, `curl` and `openssl`. They have not run against real systemd, a real firewall, or on Debian/Ubuntu. The Debian/Ubuntu PAM file (`common-auth`, `common-account`) is untested.
+- **install.sh, hsmctl and get.sh** were tested with a scratch install folder, inside a user namespace, and with stand-ins for `sudo`, `systemctl`, `firewall-cmd`, `curl`, `openssl` and `git`. They have not run against real systemd, `curl ... | bash` has not been run against GitHub, a real firewall, or on Debian/Ubuntu. The Debian/Ubuntu PAM file (`common-auth`, `common-account`) is untested.
 - **Sign-in and the per-user helper** were tested end to end inside a user namespace with a fake user and the real Fedora PAM stack (`password-auth`): right and wrong password, the helper's UID and groups, file ownership, the terminal, sign-out and shutdown. Not tested: SELinux rules for a real root service, faillock, accounts with expired passwords, LDAP or SSSD users.
 - **No outside review:** the security design (a root process that checks passwords through PAM and starts a helper per user, and a self-signed certificate) has not been reviewed by anyone outside the project.
 - Browsers do not separate cookies by port. Another HTTPS service on the same host could receive the session cookie or send same-site requests.
