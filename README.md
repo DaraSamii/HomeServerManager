@@ -71,7 +71,7 @@ These were taken with a throwaway demo home folder and only demo processes.
 
 - Anyone with the app password gets a shell as your user. Pick a strong one.
 - Only use it on a network you trust. It is not built to face the internet; do not forward the port on your router.
-- Failed sign-ins are rate limited per client address. Sessions last 7 days and live in memory, so a restart signs everyone out.
+- Sign-in tries are rate limited: 5 per client address and 20 in all per 15 minutes. You stay signed in until you close the browser or log out, for 7 days at most. Sessions live in memory, so a restart signs everyone out.
 - The server answers only requests whose Host header is one of its own names or addresses, which blocks DNS rebinding.
 - Bound to loopback (`127.0.0.1`), it serves plain HTTP for local development; on any other address it serves HTTPS (TLS 1.2 or newer).
 
