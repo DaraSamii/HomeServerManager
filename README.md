@@ -19,15 +19,15 @@ Everything sits behind a sign-in page that checks your Linux password through PA
 On the server, as a normal user who can use sudo, with one line:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/DaraSamii/HomeServerManager/main/get.sh | bash -s -- --users dara,parsa
+curl -fsSL https://raw.githubusercontent.com/DaraSamii/HomeServerManager/main/get.sh | bash
 ```
 
-Leave out `-s -- --users dara,parsa` to let only yourself sign in. `get.sh` installs git if it is missing, downloads the source into `~/HomeServerManager` (or updates it), and runs `install.sh` there. Read it first if you like: it is 40 lines. The same by hand:
+At first only you can sign in; let others in with `hsmctl users add NAME`. `get.sh` installs git if it is missing, downloads the source into `~/HomeServerManager` (or updates it), and runs `install.sh` there. Read it first if you like: it is 40 lines. The same by hand:
 
 ```sh
 git clone https://github.com/DaraSamii/HomeServerManager
 cd HomeServerManager
-./install.sh --users dara,parsa
+./install.sh
 ```
 
 You need Linux with systemd. If Go, gcc, curl, iproute or the PAM headers are missing, the script installs them with apt (Debian/Ubuntu) or dnf (Fedora) and sudo asks for your password. Go must be 1.21 or newer, so that it can download the exact Go version the project asks for (this needs internet on the first build).
@@ -42,7 +42,7 @@ The script:
 6. prints the addresses to open and the certificate fingerprint:
 
 ```
-==> HomeServerManager is running on port 8787. These users can sign in: dara,parsa
+==> HomeServerManager is running on port 8787. These users can sign in: dara
 ==> Open one of these on a computer in the same network, and sign in with your Linux user name and password:
     https://192.168.1.20:8787
     https://myserver.local:8787   (if the computer resolves .local names)
@@ -53,7 +53,7 @@ that the browser's SHA-256 fingerprint for it matches this one:
 
 Copy an address into the browser on your PC. The browser warns that the certificate is not trusted, because the server signed it itself. Open the certificate details, check that its SHA-256 fingerprint matches the one the script printed, then accept and sign in with your Linux user name and password.
 
-**One address for everyone:** one copy runs as root and listens on one port. When a user signs in, it starts a helper process for that user that runs with that user's UID and groups; their files and terminal go through that helper. Only the users named in `--users` can sign in, and only normal accounts (UID 1000 and up).
+**One address for everyone:** one copy runs as root and listens on one port. When a user signs in, it starts a helper process for that user that runs with that user's UID and groups; their files and terminal go through that helper. Only the users on the list (`hsmctl users`) can sign in, and only normal accounts (UID 1000 and up).
 
 ### Control it with hsmctl
 
@@ -132,7 +132,7 @@ These were taken with a throwaway demo home folder and only demo processes.
 
 ## Security
 
-- Anyone who knows the password of a user in `--users` gets a shell as that user, and with it sudo if that user has sudo rights. Use strong Linux passwords.
+- Anyone who knows the password of a user on the list gets a shell as that user, and with it sudo if that user has sudo rights. Use strong Linux passwords.
 - Only use it on a network you trust. It is not built to face the internet; do not forward the port on your router.
 - The main process runs as root, because it needs root to check passwords and to start a process as each user. It does not serve files or terminals itself; the per-user helper does that, with the user's own UID and groups.
 - Sign-in tries are rate limited: 5 per client address and 20 in all per 15 minutes. The 20-in-all limit means any device on the network can keep everyone out of the web sign-in by sending wrong passwords. A user name that may not sign in gets the same answer as a wrong password, after 2 seconds (the delay Fedora's PAM adds after a wrong password; other systems may differ, which could show who is on the list).
