@@ -1,0 +1,108 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/DaraSamii/HomeServerManager/internal/metrics"
+)
+
+func newTest(t *testing.T) (*httptest.Server, *metrics.Procs) {
+	p := metrics.NewProcs("/proc", os.Getuid())
+	p.Sample(time.Now())
+	ui := fstest.MapFS{"index.html": {Data: []byte("<h1>hi</h1>")}}
+	srv := httptest.NewServer(New(Deps{Procs: p, Sys: metrics.NewSysReader("/proc"), UID: os.Getuid(), UI: ui}))
+	t.Cleanup(srv.Close)
+	return srv, p
+}
+
+func post(srv *httptest.Server, path, origin, ctype, body string) *http.Response {
+	req, _ := http.NewRequest("POST", srv.URL+path, strings.NewReader(body))
+	if origin != "" {
+		req.Header.Set("Origin", origin)
+	}
+	req.Header.Set("Content-Type", ctype)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		panic(err)
+	}
+	return res
+}
+
+func TestListIncludesSelfAndHeaders(t *testing.T) {
+	srv, _ := newTest(t)
+	res, _ := http.Get(srv.URL + "/api/processes")
+	var out struct {
+		Procs []metrics.Proc
+		UID   int
+	}
+	json.NewDecoder(res.Body).Decode(&out)
+	found := false
+	for _, p := range out.Procs {
+		found = found || p.PID == os.Getpid()
+	}
+	if !found || out.UID != os.Getuid() {
+		t.Fatalf("own pid missing or wrong uid (%d procs)", len(out.Procs))
+	}
+	if res.Header.Get("Content-Security-Policy") == "" || res.Header.Get("X-Content-Type-Options") != "nosniff" {
+		t.Error("security headers missing")
+	}
+}
+
+func TestPostRejections(t *testing.T) {
+	srv, _ := newTest(t)
+	host := "http://" + strings.TrimPrefix(srv.URL, "http://")
+	cases := []struct {
+		name, origin, ctype, path string
+		want                      int
+	}{
+		{"no origin", "", "application/json", "/api/processes/5/signal", 403},
+		{"foreign origin", "http://evil.example", "application/json", "/api/processes/5/signal", 403},
+		{"form content type", host, "application/x-www-form-urlencoded", "/api/processes/5/signal", 415},
+		{"pid 1 protected", host, "application/json", "/api/processes/1/signal", 403},
+		{"own pid protected", host, "application/json", "/api/processes/" + itoa(os.Getpid()) + "/signal", 403},
+		{"bad pid", host, "application/json", "/api/processes/abc/signal", 400},
+	}
+	for _, c := range cases {
+		res := post(srv, c.path, c.origin, c.ctype, `{"signal":"TERM"}`)
+		if res.StatusCode != c.want {
+			t.Errorf("%s: got %d want %d", c.name, res.StatusCode, c.want)
+		}
+	}
+}
+
+func TestSignalEndToEnd(t *testing.T) {
+	srv, _ := newTest(t)
+	cmd := exec.Command("sleep", "60")
+	if err := cmd.Start(); err != nil {
+		t.Skip(err)
+	}
+	go cmd.Wait()
+	defer cmd.Process.Kill()
+	host := "http://" + strings.TrimPrefix(srv.URL, "http://")
+	res := post(srv, "/api/processes/"+itoa(cmd.Process.Pid)+"/nice", host, "application/json", `{"nice":3}`)
+	if res.StatusCode != 200 {
+		t.Fatalf("nice: %d", res.StatusCode)
+	}
+	res = post(srv, "/api/processes/"+itoa(cmd.Process.Pid)+"/signal", host, "application/json", `{"signal":"KILL"}`)
+	if res.StatusCode != 200 {
+		t.Fatalf("kill: %d", res.StatusCode)
+	}
+}
+
+func TestCheckLoopback(t *testing.T) {
+	for addr, ok := range map[string]bool{"127.0.0.1:1": true, "[::1]:1": true, "localhost:1": true, "0.0.0.0:1": false, ":1": false, "192.168.1.5:1": false} {
+		if (CheckLoopback(addr) == nil) != ok {
+			t.Errorf("%s: want ok=%v", addr, ok)
+		}
+	}
+}
+
+func itoa(n int) string { b, _ := json.Marshal(n); return string(b) }
