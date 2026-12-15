@@ -191,8 +191,13 @@ func (f *Files) Rename(p, name string) error {
 	return f.root.Rename(p, to)
 }
 
+// errNoFreeName means "name (2)" up to "name (999)" are all taken.
+var errNoFreeName = errors.New("no free name left for this file")
+
 // free returns name, or "stem (2).ext" and so on, whichever does not exist yet in dir.
-func (f *Files) free(dir, name string) string {
+// shortcut: a file created between free and the caller's Rename is overwritten; renameat2 RENAME_NOREPLACE would close
+// that gap if two people ever move files into the same folder at once.
+func (f *Files) free(dir, name string) (string, error) {
 	ext := path.Ext(name)
 	if strings.HasPrefix(name, ".") && strings.Count(name, ".") == 1 {
 		ext = "" // ".bashrc" has no extension
@@ -203,8 +208,11 @@ func (f *Files) free(dir, name string) string {
 		if i > 1 {
 			n = fmt.Sprintf("%s (%d)%s", stem, i, ext)
 		}
-		if _, err := f.root.Lstat(path.Join(dir, n)); errors.Is(err, fs.ErrNotExist) || i > 999 {
-			return n
+		if i > 999 {
+			return "", errNoFreeName
+		}
+		if _, err := f.root.Lstat(path.Join(dir, n)); errors.Is(err, fs.ErrNotExist) {
+			return n, nil
 		}
 	}
 }
@@ -221,7 +229,11 @@ func (f *Files) Copy(paths []string, to string) error {
 		if p == "." || inside(to, p) {
 			return fmt.Errorf("cannot copy %s into itself", p)
 		}
-		if err := f.copyTree(p, path.Join(to, f.free(to, path.Base(p)))); err != nil {
+		n, err := f.free(to, path.Base(p))
+		if err == nil {
+			err = f.copyTree(p, path.Join(to, n))
+		}
+		if err != nil {
 			return err
 		}
 	}
@@ -229,6 +241,15 @@ func (f *Files) Copy(paths []string, to string) error {
 }
 
 func (f *Files) copyTree(src, dst string) error {
+	if fi, err := f.root.Lstat(src); err != nil {
+		return err
+	} else if fi.Mode()&fs.ModeSymlink != 0 { // WalkDir would follow a top-level link, and a link to its own folder loops
+		t, err := f.root.Readlink(src)
+		if err != nil {
+			return err
+		}
+		return f.root.Symlink(t, dst)
+	}
 	return fs.WalkDir(f.root.FS(), src, func(q string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -283,8 +304,12 @@ func (f *Files) Move(paths []string, to string) error {
 		if path.Dir(p) == to {
 			continue // already there
 		}
-		dst := path.Join(to, f.free(to, path.Base(p)))
-		err := f.root.Rename(p, dst)
+		n, err := f.free(to, path.Base(p))
+		if err != nil {
+			return err
+		}
+		dst := path.Join(to, n)
+		err = f.root.Rename(p, dst)
 		if errors.Is(err, syscall.EXDEV) { // another filesystem mounted inside home: copy, then delete
 			if err = f.copyTree(p, dst); err == nil {
 				err = f.root.RemoveAll(p)
@@ -316,7 +341,10 @@ func (f *Files) Upload(dir, name string, body io.Reader) (string, error) {
 		return "", err
 	}
 	dir = Clean(dir)
-	name = f.free(dir, name)
+	name, err := f.free(dir, name)
+	if err != nil {
+		return "", err
+	}
 	p := path.Join(dir, name)
 	out, err := f.root.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 	if err != nil {
@@ -348,7 +376,11 @@ func (f *Files) Save(p string, mtime int64, body io.Reader) (int64, error) {
 	if mtime != 0 && fi.ModTime().UnixMilli() != mtime {
 		return 0, ErrChanged
 	}
-	tmp := path.Join(path.Dir(p), f.free(path.Dir(p), "."+path.Base(p)+".hsm-save"))
+	tn, err := f.free(path.Dir(p), "."+path.Base(p)+".hsm-save")
+	if err != nil {
+		return 0, err
+	}
+	tmp := path.Join(path.Dir(p), tn)
 	out, err := f.root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, fi.Mode().Perm())
 	if err != nil {
 		return 0, err
@@ -559,7 +591,11 @@ func (f *Files) Restore(names []string) error {
 		if err := f.root.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}
-		if err := f.root.Rename(trashDir+"/files/"+n, path.Join(dir, f.free(dir, path.Base(orig)))); err != nil {
+		to, err := f.free(dir, path.Base(orig))
+		if err == nil {
+			err = f.root.Rename(trashDir+"/files/"+n, path.Join(dir, to))
+		}
+		if err != nil {
 			return err
 		}
 		f.root.Remove(trashDir + "/info/" + n + ".trashinfo")
@@ -567,17 +603,8 @@ func (f *Files) Restore(names []string) error {
 	return nil
 }
 
-// EmptyTrash deletes the named trash items for good, or all of them when names is empty.
+// EmptyTrash deletes the named trash items for good. No names deletes nothing, so a bad request cannot wipe the Trash.
 func (f *Files) EmptyTrash(names []string) error {
-	if len(names) == 0 {
-		all, err := f.TrashList()
-		if err != nil {
-			return err
-		}
-		for _, t := range all {
-			names = append(names, t.Name)
-		}
-	}
 	for _, n := range names {
 		if err := validName(n); err != nil {
 			return err

@@ -38,7 +38,8 @@ func thumb(ctx context.Context, fh *os.File, ext string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
-	ff := []string{"-i", "/dev/fd/3", "-frames:v", "1", "-vf", "scale=256:256:force_original_aspect_ratio=decrease",
+	// the whitelist stops a fake video (an HLS playlist) from making ffmpeg fetch URLs
+	ff := []string{"-protocol_whitelist", "file,pipe", "-i", "/dev/fd/3", "-frames:v", "1", "-vf", "scale=256:256:force_original_aspect_ratio=decrease",
 		"-f", "image2pipe", "-c:v", "mjpeg", "pipe:1"}
 	tries := [][]string{append([]string{"ffmpeg", "-v", "error", "-nostdin"}, ff...)}
 	switch kind {

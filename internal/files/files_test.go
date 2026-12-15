@@ -2,6 +2,7 @@ package files
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -150,7 +151,10 @@ func TestTrash(t *testing.T) {
 	if f.Restore([]string{"../x"}) != ErrBadName {
 		t.Error("restore must validate names")
 	}
-	if err := f.EmptyTrash(nil); err != nil {
+	if f.EmptyTrash(nil); len(must1(f.TrashList())) != 1 {
+		t.Error("EmptyTrash with no names must delete nothing")
+	}
+	if err := f.EmptyTrash([]string{"a.2"}); err != nil {
 		t.Fatal(err)
 	}
 	if l, _ := f.TrashList(); len(l) != 0 {
@@ -158,6 +162,33 @@ func TestTrash(t *testing.T) {
 	}
 	if es, _ := os.ReadDir(filepath.Join(home, trashDir, "info")); len(es) != 0 {
 		t.Errorf("info files left: %d", len(es))
+	}
+}
+
+func must1[T any](v T, _ error) T { return v }
+
+func TestCopyLinkAndFreeLimit(t *testing.T) {
+	f, home := setup(t)
+	os.Mkdir(filepath.Join(home, "d"), 0o755)
+	os.Symlink(".", filepath.Join(home, "d", "self")) // copying this must not walk into itself
+	if err := f.Copy([]string{"d/self"}, "."); err != nil {
+		t.Fatal(err)
+	}
+	if t2, err := os.Readlink(filepath.Join(home, "self")); err != nil || t2 != "." {
+		t.Errorf("copied link: %q %v", t2, err)
+	}
+
+	os.WriteFile(filepath.Join(home, "x"), nil, 0o644)
+	for i := 2; i <= 999; i++ {
+		os.WriteFile(filepath.Join(home, fmt.Sprintf("x (%d)", i)), nil, 0o644)
+	}
+	os.Mkdir(filepath.Join(home, "e"), 0o755)
+	os.WriteFile(filepath.Join(home, "e", "x"), []byte("keep"), 0o644)
+	if err := f.Move([]string{"e/x"}, "."); !errors.Is(err, errNoFreeName) {
+		t.Errorf("move with no free name: %v", err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(home, "e", "x")); string(b) != "keep" {
+		t.Error("the file must stay where it was")
 	}
 }
 
