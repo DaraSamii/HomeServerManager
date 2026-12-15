@@ -43,13 +43,13 @@ cd "$(dirname "$0")"
 command -v systemctl >/dev/null || die "systemd not found"
 # Find every missing package, then install them all with apt or dnf. Each entry: command, Debian/Ubuntu package, Fedora package.
 apt="" dnf=""
-# Without firewalld, ufw guards the port (step 5).
-ufw=""; systemctl is-active -q firewalld 2>/dev/null || ufw="ufw:ufw:ufw"
-for x in ss:iproute2:iproute ip:iproute2:iproute curl:curl:curl gcc:gcc:gcc go:golang-go:golang ffmpeg:ffmpeg:ffmpeg-free pdftoppm:poppler-utils:poppler-utils $ufw; do
+for x in ss:iproute2:iproute ip:iproute2:iproute curl:curl:curl gcc:gcc:gcc go:golang-go:golang ffmpeg:ffmpeg:ffmpeg-free pdftoppm:poppler-utils:poppler-utils; do
 	IFS=: read -r c a d <<<"$x"
 	command -v "$c" >/dev/null || { [[ " $apt " == *" $a "* ]] || apt+=" $a"; [[ " $dnf " == *" $d "* ]] || dnf+=" $d"; }
 done
 [ -f /usr/include/security/pam_appl.h ] || { apt+=" libpam0g-dev"; dnf+=" pam-devel"; }
+# Without firewalld, ufw guards the port (step 5). It is in /usr/sbin, which a normal user's PATH may not have.
+systemctl is-active -q firewalld 2>/dev/null || command -v ufw >/dev/null || [ -x /usr/sbin/ufw ] || { apt+=" ufw"; dnf+=" ufw"; }
 [ -n "$SUDO" ] && { command -v sudo >/dev/null || die "sudo not found: run as root instead"; }
 if [ -n "$apt" ]; then
 	if [ -z "$ROOT" ] && command -v apt-get >/dev/null; then
@@ -180,10 +180,17 @@ fi
 $SUDO systemctl daemon-reload
 # Without firewalld: turn on ufw (deny other incoming), SSH allowed first so this session and later logins keep working.
 if ! systemctl is-active -q firewalld 2>/dev/null; then
-	for p in $($SUDO sshd -T 2>/dev/null | awk '/^port /{print $2}') 22; do $SUDO ufw allow "$p/tcp" >/dev/null || die "could not allow SSH in ufw"; done
-	ufw_was=$($SUDO ufw status | head -1)
+	ssh_ports="$($SUDO sshd -T 2>/dev/null | awk '/^port /{print $2}' || true) 22"
+	for p in $ssh_ports; do $SUDO ufw allow "$p/tcp" >/dev/null || die "could not allow SSH in ufw"; done
+	ufw_was=$($SUDO ufw status)
 	$SUDO ufw --force enable >/dev/null || die "could not enable ufw"
-	[[ $ufw_was == *inactive* ]] && say "Turned on the ufw firewall. Allowed: SSH, and port $PORT from the LAN."
+	if [[ $ufw_was == *inactive* ]]; then
+		say "Turned on the ufw firewall. Allowed: SSH, and port $PORT from the LAN."
+		# Other services listening on the network are now blocked: say which, and how to allow them.
+		others=$(ss -tlnH | awk '{print $4}' | LC_ALL=C grep -Ev '^(127\.|\[::1\])' | sed 's/.*://' | sort -un | LC_ALL=C grep -vxE "$(echo $ssh_ports | tr ' ' '|')|$PORT${OLD_PORT:+|$OLD_PORT}" | tr '\n' ' ' || true)
+		[ -n "$others" ] && echo "note: ufw now blocks these listening TCP ports: $others
+      Allow one from the LAN: sudo ufw allow from 192.168.0.0/16 to any port N proto tcp"
+	fi
 fi
 "$CTL" firewall open "$PORT" || echo "warning: could not open port $PORT in the firewall"
 if [ -n "$OLD_PORT" ] && [ "$OLD_PORT" != "$PORT" ]; then "$CTL" firewall close "$OLD_PORT"; fi
