@@ -112,9 +112,9 @@ func serve(addr string) error {
 		log.Printf("serving %s as uid %d on http://%s", home, os.Getuid(), addr)
 		err = srv.ListenAndServe()
 	} else {
-		cert, fp, err := selfSigned(dir)
-		if err != nil {
-			return err
+		cert, fp, cerr := selfSigned(dir) // a new name: `:=` on err would shadow the one returned below
+		if cerr != nil {
+			return cerr
 		}
 		srv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
 		log.Printf("serving %s as uid %d on https://%s", home, os.Getuid(), addr)

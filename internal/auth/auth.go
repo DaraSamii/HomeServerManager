@@ -120,7 +120,8 @@ func (s *Sessions) End(id string) {
 	delete(s.m, id)
 }
 
-// Limiter counts failed logins: at most PerIP per address and Total overall within Window.
+// Limiter counts failed logins: at most PerIP per address and Total overall within Window. A try counts as failed
+// until Forgive says otherwise.
 // The total cap also stops many addresses from burning CPU on password checks; it can lock the owner out for one Window during an attack.
 type Limiter struct {
 	PerIP, Total int
@@ -136,11 +137,13 @@ func NewLimiter() *Limiter {
 	return &Limiter{PerIP: 5, Total: 20, Window: 15 * time.Minute, fails: map[string][]time.Time{}, now: time.Now}
 }
 
-// Allow reports whether ip may try a password now.
+// Allow reports whether ip may try a password now, and if so counts the try at once, so parallel requests cannot all
+// pass before the first failure is recorded. Call Forgive after a correct password.
 func (l *Limiter) Allow(ip string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	cut := l.now().Add(-l.Window)
+	now := l.now()
+	cut := now.Add(-l.Window)
 	l.all = recent(l.all, cut)
 	for k, v := range l.fails {
 		if v = recent(v, cut); len(v) == 0 {
@@ -149,16 +152,26 @@ func (l *Limiter) Allow(ip string) bool {
 			l.fails[k] = v
 		}
 	}
-	return len(l.fails[ip]) < l.PerIP && len(l.all) < l.Total
-}
-
-// Fail records a wrong password from ip.
-func (l *Limiter) Fail(ip string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	now := l.now()
+	if len(l.fails[ip]) >= l.PerIP || len(l.all) >= l.Total {
+		return false
+	}
 	l.fails[ip] = append(l.fails[ip], now)
 	l.all = append(l.all, now)
+	return true
+}
+
+// Forgive takes back the try Allow counted for ip, after the password was right.
+func (l *Limiter) Forgive(ip string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if v := l.fails[ip]; len(v) > 0 {
+		if l.fails[ip] = v[:len(v)-1]; len(v) == 1 {
+			delete(l.fails, ip)
+		}
+	}
+	if len(l.all) > 0 {
+		l.all = l.all[:len(l.all)-1] // the newest entry: only the count matters
+	}
 }
 
 func recent(ts []time.Time, cut time.Time) []time.Time {

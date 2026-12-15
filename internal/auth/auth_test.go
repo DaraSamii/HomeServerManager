@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -67,23 +69,45 @@ func TestLimiter(t *testing.T) {
 		if !l.Allow("10.0.0.2") {
 			t.Fatal("blocked too early")
 		}
-		l.Fail("10.0.0.2")
 	}
 	if l.Allow("10.0.0.2") {
 		t.Error("6th try allowed")
 	}
-	if !l.Allow("10.0.0.3") {
+	l.Forgive("10.0.0.2")
+	if !l.Allow("10.0.0.2") {
+		t.Error("a forgiven try still counts")
+	}
+	if !l.Allow("10.0.0.3") { // 6 tries in all so far
 		t.Error("other address blocked")
 	}
-	for i := range 15 {
-		l.Fail(string(rune('a' + i)))
+	for i := range 14 {
+		l.Allow(string(rune('a' + i)))
 	}
 	if l.Allow("10.0.0.3") {
 		t.Error("total cap not applied")
 	}
 	now = now.Add(16 * time.Minute)
-	if !l.Allow("10.0.0.2") || len(l.fails) != 0 {
+	if !l.Allow("10.0.0.2") || len(l.fails) != 1 {
 		t.Error("window did not expire")
+	}
+}
+
+func TestLimiterParallel(t *testing.T) {
+	l := NewLimiter()
+	var wg sync.WaitGroup
+	var n atomic.Int32
+	for range 50 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if l.Allow("10.0.0.2") {
+				n.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if n.Load() != 5 {
+		t.Errorf("%d parallel tries allowed, want 5", n.Load())
 	}
 }
 

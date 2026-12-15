@@ -44,11 +44,11 @@ func loginRoutes(mux *http.ServeMux, d Deps) {
 			return
 		}
 		if !ok {
-			lim.Fail(ip)
 			log.Printf("login: wrong password from %s", ip)
 			writeJSON(w, 401, map[string]string{"error": "wrong password"})
 			return
 		}
+		lim.Forgive(ip)
 		// No MaxAge: the browser drops the cookie when it closes, and the server ends the session after its lifetime anyway.
 		http.SetCookie(w, &http.Cookie{Name: d.Cookie, Value: d.Sessions.New(), Path: "/", HttpOnly: true,
 			Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode})
