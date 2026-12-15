@@ -19,15 +19,15 @@ Everything sits behind a sign-in page that checks your Linux password through PA
 On the server, as a normal user who can use sudo, with one line:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/DaraSamii/HomeServerManager/main/get.sh | bash -s -- --users alice,bob
+curl -fsSL https://raw.githubusercontent.com/DaraSamii/HomeServerManager/main/get.sh | bash -s -- --users dara,parsa
 ```
 
-Leave out `-s -- --users alice,bob` to let only yourself sign in. `get.sh` installs git if it is missing, downloads the source into `~/HomeServerManager` (or updates it), and runs `install.sh` there. Read it first if you like: it is 40 lines. The same by hand:
+Leave out `-s -- --users dara,parsa` to let only yourself sign in. `get.sh` installs git if it is missing, downloads the source into `~/HomeServerManager` (or updates it), and runs `install.sh` there. Read it first if you like: it is 40 lines. The same by hand:
 
 ```sh
 git clone https://github.com/DaraSamii/HomeServerManager
 cd HomeServerManager
-./install.sh --users alice,bob
+./install.sh --users dara,parsa
 ```
 
 You need Linux with systemd. If Go, gcc, curl, iproute or the PAM headers are missing, the script installs them with apt (Debian/Ubuntu) or dnf (Fedora) and sudo asks for your password. Go must be 1.21 or newer, so that it can download the exact Go version the project asks for (this needs internet on the first build).
@@ -42,10 +42,13 @@ The script:
 6. prints the addresses to open and the certificate fingerprint:
 
 ```
-==> HomeServerManager is running on port 8787. These users can sign in: alice,bob
+==> HomeServerManager is running on port 8787. These users can sign in: dara,parsa
 ==> Open one of these on a computer in the same network, and sign in with your Linux user name and password:
     https://192.168.1.20:8787
     https://myserver.local:8787   (if the computer resolves .local names)
+The browser warns that the certificate is not trusted: the server made it itself. Before you accept, check
+that the browser's SHA-256 fingerprint for it matches this one:
+    12:7C:48:...:0B:0C   (yours differs)
 ```
 
 Copy an address into the browser on your PC. The browser warns that the certificate is not trusted, because the server signed it itself. Open the certificate details, check that its SHA-256 fingerprint matches the one the script printed, then accept and sign in with your Linux user name and password.
@@ -62,7 +65,7 @@ Copy an address into the browser on your PC. The browser warns that the certific
 | Restart (open terminals close) | `hsmctl restart` |
 | Move it to another port (moves the firewall rule too) | `hsmctl port 8790` |
 | Who may sign in? | `hsmctl users` |
-| Let another Linux user sign in, or stop one | `hsmctl users add carol`, `hsmctl users remove bob` |
+| Let another Linux user sign in, or stop one | `hsmctl users add parsa`, `hsmctl users remove parsa` |
 | Show the settings | `hsmctl config` |
 | Read the log, or follow it | `hsmctl logs`, `hsmctl logs -f` |
 | Update to the newest version (keeps the port and the users) | `hsmctl update` (as your normal user) |
@@ -75,15 +78,46 @@ Copy an address into the browser on your PC. The browser warns that the certific
 **Logs:** every sign-in, refused sign-in, sign-out, request (except the dashboard's and process table's polling), helper start and stop goes to `/var/log/homeservermanager/homeservermanager.log`, and also to the system journal (`journalctl -u homeservermanager`). logrotate rotates the file weekly and keeps 8 weeks.
 
 ```
-login: refused "alice" from 192.168.1.30: Authentication failure
-login: alice signed in from 192.168.1.30
-worker for alice started (pid 4242, uid 1000)
-200 POST /api/files/mkdir user=alice ip=192.168.1.30 1ms
+login: refused "parsa" from 192.168.1.30: Authentication failure
+login: parsa signed in from 192.168.1.30
+worker for parsa started (pid 4242, uid 1001)
+200 POST /api/files/mkdir user=parsa ip=192.168.1.30 1ms
 ```
 
 **Upgrading from the per-user version** (one copy per user with an app password): run `./install.sh` again. It stops and removes your old user service and binary. The old app password in `~/.config/homeservermanager` is not used any more. Other users with an old copy remove theirs with `systemctl --user disable --now homeservermanager`.
 
-**Optional tools:** install `ffmpeg` for video previews and `pdftoppm` (poppler-utils) for PDF previews. Without them those files keep their icons.
+**Optional tools:** install `ffmpeg` for video previews and `pdftoppm` (poppler-utils) for PDF previews. Without them those files keep their icons, and the install script prints a note.
+
+```sh
+sudo apt install ffmpeg poppler-utils    # Debian/Ubuntu
+sudo dnf install ffmpeg-free poppler-utils    # Fedora (or ffmpeg from RPM Fusion)
+```
+
+### Nothing comes up in the browser
+
+The install script ends only after the service answers on the server itself, so if it printed the addresses, the service runs. Check, in this order:
+
+1. **The address:** it starts with `https://`, not `http://`, and has the port (`:8787`, or the one `hsmctl status` shows).
+2. **The network:** the computer with the browser is on the same network as the server: not a guest Wi-Fi, not a VPN, not a phone on mobile data. Only private LAN addresses (192.168.x.x, 10.x.x.x, 172.16-31.x.x) may connect.
+3. **The certificate warning** is expected: click Advanced, check the fingerprint, then continue.
+4. **What the browser says** (Chrome's wording):
+   - *Took too long to respond*: a firewall blocks the port. The script opens it only in firewalld or ufw. With another firewall (nftables, iptables, a router or Wi-Fi isolation), allow TCP on the port yourself.
+   - *Refused to connect*: nothing listens at that address or port. Run `hsmctl status`.
+   - *only the local network may use this server*: the browser's address is not a private LAN address (VPN).
+   - *unknown host name*: open it by the IP address or the `.local` name the script printed. If the server's IP changed, make a new certificate (see the table above).
+5. **On the server**, these show whether it listens and answers on the network address, and whether a firewall is active:
+
+   ```sh
+   hsmctl status
+   sudo ss -tlnp 'sport = :8787'
+   curl -sk https://192.168.1.20:8787/api/health; echo " exit=$?"
+   sudo ufw status; sudo nft list ruleset | head -40
+   hsmctl logs
+   ```
+
+6. **On the computer with the browser:** `curl -vk https://192.168.1.20:8787/api/health` (on Windows `curl.exe -vk ...`). If this works but the browser does not, the problem is in the browser; if it times out, the network or a firewall blocks it.
+
+Use your own server's address and port in place of `192.168.1.20:8787`.
 
 ## Screenshots
 
@@ -123,7 +157,7 @@ make run                       # serves http://127.0.0.1:18787
 ## What is not checked yet
 
 - **Tested on:** Fedora 44 (x86_64) with Chrome and Brave. Not tested: Debian, Ubuntu, arm64, Firefox, Safari or phones. The screenshots come from headless Brave.
-- **install.sh, hsmctl and get.sh** were tested with a scratch install folder, inside a user namespace, and with stand-ins for `sudo`, `systemctl`, `firewall-cmd`, `curl`, `openssl` and `git`. They have not run against real systemd, `curl ... | bash` has not been run against GitHub, a real firewall, or on Debian/Ubuntu. The Debian/Ubuntu PAM file (`common-auth`, `common-account`) is untested.
+- **install.sh, hsmctl and get.sh** were tested with a scratch install folder, inside a user namespace, and with stand-ins for `sudo`, `systemctl`, `firewall-cmd`, `curl`, `openssl` and `git`. On Debian 13, `install.sh` has run once for real: systemd started the service with the port and users from the settings file, and it answered on the server itself; signing in from another computer is not confirmed yet. `curl ... | bash` has not been run against GitHub, and no real firewall was tested. The Debian/Ubuntu PAM file (`common-auth`, `common-account`) is untested.
 - **Sign-in and the per-user helper** were tested end to end inside a user namespace with a fake user and the real Fedora PAM stack (`password-auth`): right and wrong password, the helper's UID and groups, file ownership, the terminal, sign-out and shutdown. Not tested: SELinux rules for a real root service, faillock, accounts with expired passwords, LDAP or SSSD users.
 - **No outside review:** the security design (a root process that checks passwords through PAM and starts a helper per user, and a self-signed certificate) has not been reviewed by anyone outside the project.
 - Browsers do not separate cookies by port. Another HTTPS service on the same host could receive the session cookie or send same-site requests.
