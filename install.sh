@@ -41,10 +41,18 @@ done
 [ "$(uname -s)" = Linux ] || die "HomeServerManager runs on Linux only"
 cd "$(dirname "$0")"
 [ -f go.mod ] || die "run this from the HomeServerManager source folder"
-for c in ss ip curl systemctl gcc; do
-	command -v "$c" >/dev/null || die "$c is missing (Debian/Ubuntu: sudo apt install iproute2 curl gcc; Fedora: sudo dnf install iproute curl gcc)"
+command -v systemctl >/dev/null || die "systemd is missing; HomeServerManager runs as a systemd service"
+# Check everything first, so one run names every missing package. Each entry: command, Debian/Ubuntu package, Fedora package.
+apt="" dnf=""
+for x in ss:iproute2:iproute ip:iproute2:iproute curl:curl:curl gcc:gcc:gcc go:golang-go:golang; do
+	IFS=: read -r c a d <<<"$x"
+	command -v "$c" >/dev/null || { [[ " $apt " == *" $a "* ]] || apt+=" $a"; [[ " $dnf " == *" $d "* ]] || dnf+=" $d"; }
 done
-[ -f /usr/include/security/pam_appl.h ] || die "the PAM headers are missing (Debian/Ubuntu: sudo apt install libpam0g-dev; Fedora: sudo dnf install pam-devel)"
+[ -f /usr/include/security/pam_appl.h ] || { apt+=" libpam0g-dev"; dnf+=" pam-devel"; }
+[ -z "$apt" ] || die "missing packages; install them, then run this again:
+    Debian/Ubuntu: sudo apt install$apt
+    Fedora:        sudo dnf install$dnf
+(or get Go from https://go.dev/dl/)"
 [ -n "$SUDO" ] && { command -v sudo >/dev/null || die "sudo is missing; run this as root instead"; }
 
 # 1. Users and port: keep what is installed unless told otherwise.
@@ -71,7 +79,6 @@ case "$PORT" in '' | *[!0-9]*) die "bad port '$PORT'" ;; esac
 if [ "$PORT" != "${OLD_PORT:-}" ] && in_use "$PORT"; then die "port $PORT is taken by another program; run again with --port <another port>"; fi
 
 # 2. Build as you, not as root. Go 1.21 or newer can fetch the toolchain go.mod asks for (GOTOOLCHAIN=auto; some distros turn it off).
-command -v go >/dev/null || die "Go is not installed. Install it (Debian/Ubuntu: sudo apt install golang-go, Fedora: sudo dnf install golang) or see https://go.dev/dl/, then run this again"
 GOV=$(go env GOVERSION | sed 's/^go//')
 [ "$(printf '%s\n1.21\n' "$GOV" | sort -V | head -1)" = 1.21 ] || die "Go $GOV is too old; install Go 1.21 or newer (https://go.dev/dl/)"
 say "Building with Go $GOV (it may download a newer Go toolchain the first time)"
