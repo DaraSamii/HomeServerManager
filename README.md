@@ -24,10 +24,7 @@ cd HomeServerManager
 ./install.sh --users alice,bob   # leave out --users to let only yourself sign in
 ```
 
-You need Linux with systemd, git, Go 1.21 or newer, gcc and the PAM headers:
-
-- Debian/Ubuntu: `sudo apt install golang-go gcc libpam0g-dev`
-- Fedora: `sudo dnf install golang gcc pam-devel`
+You need Linux with systemd and git. If Go, gcc, curl, iproute or the PAM headers are missing, the script installs them with apt (Debian/Ubuntu) or dnf (Fedora) and sudo asks for your password. Go must be 1.21 or newer (Debian 13 and Ubuntu 24.04 ship newer ones).
 
 The script:
 
