@@ -92,7 +92,7 @@ async function poll() {
   try {
     const d = await api('/api/dashboard?since=' + (hist.length ? hist[hist.length - 1].t : 0));
     now = d.now; top = d.top; failed = 0;
-    hist.push(...d.history);
+    hist.push(...(d.history || []));
     const cut = (hist.length ? hist[hist.length - 1].t : 0) - 3600e3;
     if (hist[0]?.t < cut) hist = hist.filter(p => p.t >= cut);
     render(); drawCharts();

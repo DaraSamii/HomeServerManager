@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"os"
@@ -105,6 +106,9 @@ func TestCollectorFixture(t *testing.T) {
 	}
 	if len(c.History(0)) != 2 {
 		t.Error("History(0) must return every point")
+	}
+	if b, _ := json.Marshal(c.History(time.Now().UnixMilli())); string(b) != "[]" {
+		t.Errorf("History with no new points must encode as [], got %s", b)
 	}
 }
 

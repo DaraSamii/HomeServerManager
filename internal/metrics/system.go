@@ -157,7 +157,8 @@ func (c *Collector) History(since int64) []Point {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	i := sort.Search(len(c.hist), func(i int) bool { return c.hist[i].T > since })
-	return append([]Point(nil), c.hist[i:]...)
+	// never nil: the page reads JSON null as a failed poll and shows Offline
+	return append([]Point{}, c.hist[i:]...)
 }
 
 // Sample reads every source once. Rates are 0 on the first call.
