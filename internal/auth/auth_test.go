@@ -1,62 +1,38 @@
 package auth
 
 import (
-	"errors"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 )
 
-func TestPassword(t *testing.T) {
-	p := filepath.Join(t.TempDir(), "sub", "password")
-	if _, err := CheckPassword(p, "x"); !errors.Is(err, ErrNoPassword) {
-		t.Fatalf("missing file: %v", err)
-	}
-	if SetPassword(p, "short") == nil {
-		t.Error("accepted a 5-character password")
-	}
-	start := time.Now()
-	if err := SetPassword(p, "correct horse"); err != nil {
-		t.Fatal(err)
-	}
-	t.Logf("one hash took %v", time.Since(start))
-	if st, _ := os.Stat(p); st.Mode().Perm() != 0o600 {
-		t.Errorf("mode %v, want 0600", st.Mode().Perm())
-	}
-	for pw, want := range map[string]bool{"correct horse": true, "correct hors": false, "": false} {
-		if ok, err := CheckPassword(p, pw); ok != want || err != nil {
-			t.Errorf("%q: got %v %v", pw, ok, err)
-		}
-	}
-	os.WriteFile(p, []byte("garbage"), 0o600)
-	if _, err := CheckPassword(p, "correct horse"); err == nil {
-		t.Error("damaged file gave no error")
-	}
-}
-
 func TestSessions(t *testing.T) {
 	now := time.Unix(1000, 0)
 	s := NewSessions(time.Hour)
 	s.now = func() time.Time { return now }
-	a := s.New()
-	if !s.Valid(a) || s.Valid("") || s.Valid("other") {
-		t.Fatal("fresh session check wrong")
+	a := s.New("alice")
+	if u, ok := s.User(a); !ok || u != "alice" {
+		t.Fatalf("fresh session: %q %v", u, ok)
+	}
+	if _, ok := s.User(""); ok {
+		t.Error("empty ID valid")
+	}
+	if _, ok := s.User("other"); ok {
+		t.Error("unknown ID valid")
 	}
 	now = now.Add(2 * time.Hour)
-	if s.Valid(a) {
+	if _, ok := s.User(a); ok {
 		t.Error("expired session still valid")
 	}
-	b := s.New() // also prunes a
-	if len(s.m) != 1 || !s.Valid(b) {
-		t.Errorf("prune: %d left", len(s.m))
+	b := s.New("bob") // also prunes a
+	if u, _ := s.User(b); len(s.m) != 1 || u != "bob" {
+		t.Errorf("prune: %d left, user %q", len(s.m), u)
 	}
 	s.End(b)
-	if s.Valid(b) {
+	if _, ok := s.User(b); ok {
 		t.Error("ended session still valid")
 	}
 }

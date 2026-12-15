@@ -2,11 +2,11 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -28,8 +28,11 @@ func newTest(t *testing.T) (*httptest.Server, *metrics.Procs) {
 	}
 	tm := term.NewManager("/bin/sh")
 	t.Cleanup(tm.CloseAll)
-	srv := httptest.NewServer(New(Deps{Procs: p, Sys: metrics.NewSysReader("/proc"), UID: os.Getuid(), UI: ui,
-		PasswordFile: filepath.Join(t.TempDir(), "password"), Sessions: testSessions, Cookie: testCookie, Dash: metrics.NewCollector("/proc", "/sys", "/etc"), Files: fm, Term: tm, ConfigDir: t.TempDir()}))
+	api := API(Deps{Procs: p, Sys: metrics.NewSysReader("/proc"), UID: os.Getuid(), Dash: metrics.NewCollector("/proc", "/sys", "/etc"),
+		Files: fm, Term: tm, ConfigDir: t.TempDir()})
+	srv := httptest.NewServer(New(Front{UI: ui, Sessions: testSessions, Cookie: testCookie,
+		Check:   func(user, pw, ip string) error { return errors.New("no sign-in in this test") },
+		Backend: func(string) (http.Handler, error) { return api, nil }}))
 	t.Cleanup(srv.Close)
 	return srv, p
 }
@@ -38,7 +41,7 @@ const testCookie = "hsm_test"
 
 // All test servers share one store, so do can sign every request in with one session.
 var testSessions = auth.NewSessions(time.Hour)
-var testSession = testSessions.New()
+var testSession = testSessions.New("tester")
 
 // do sends req with the session cookie.
 func do(req *http.Request) *http.Response {

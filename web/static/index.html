@@ -36,7 +36,8 @@
   <form class="glass card lockcard" id="login">
     <div class="lockic"></div>
     <h2>Sign in</h2>
-    <p class="dim">Enter the password that was set with <span class="mono">homeservermanager passwd</span> for this server.</p>
+    <p class="dim">Use your Linux user name and password on this server.</p>
+    <input class="input" type="text" name="user" autocomplete="username" autocapitalize="none" spellcheck="false" aria-label="User name" placeholder="User name" required>
     <input class="input" type="password" name="password" autocomplete="current-password" aria-label="Password" placeholder="Password" required>
     <p class="err" role="alert" hidden></p>
     <button class="btn primary" type="submit">Sign in</button>

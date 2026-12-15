@@ -34,7 +34,7 @@ addEventListener('keydown', e => {
   TABS[cur]?.[2].keys?.(e);
 });
 
-// Any 401 shows the sign-in form over the page; a good password reloads so every tab starts fresh with the new session.
+// Any 401 shows the sign-in form over the page; a good sign-in reloads so every tab starts fresh with the new session.
 on('unauth', () => {
   if (!$('#unauth').hidden) return;
   $('#unauth').hidden = false;
@@ -45,7 +45,7 @@ $('#login').addEventListener('submit', async e => {
   const f = e.target, err = $('.err', f);
   f.querySelector('button').disabled = true;
   try {
-    await api('/api/login', {method: 'POST', body: {password: f.password.value}});
+    await api('/api/login', {method: 'POST', body: {user: f.elements.user.value.trim(), password: f.password.value}});
     location.reload();
   } catch (x) {
     err.textContent = x.message; err.hidden = false;

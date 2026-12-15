@@ -15,30 +15,46 @@ import (
 	"github.com/DaraSamii/HomeServerManager/internal/term"
 )
 
-// Deps are the data sources the handlers read.
+// Deps are the data sources the API handlers read. A worker process builds them as the signed-in Linux user.
 type Deps struct {
 	Procs *metrics.Procs
 	Sys   *metrics.SysReader
 	UID   int
-	UI    fs.FS
-	// PasswordFile holds this instance's password hash (auth.SetPassword).
-	PasswordFile string
-	// Sessions keeps who is signed in. Cookie names the session cookie: "hsm_<port>", so two instances on one host do not clash.
-	Sessions *auth.Sessions
-	Cookie   string
-	Dash     *metrics.Collector
-	Files    *files.Files
-	Term     *term.Manager
-	// Hosts are the names, besides IP addresses, that the server answers to (see auth.KnownHost).
-	Hosts []string
+	Dash  *metrics.Collector
+	Files *files.Files
+	Term  *term.Manager
 	// ConfigDir keeps the uploaded wallpaper; empty turns the upload off.
 	ConfigDir string
 }
 
-// New builds the handler tree.
-func New(d Deps) http.Handler {
+// Front is what the public-facing process needs: it serves the UI, signs users in and forwards their API calls.
+type Front struct {
+	UI fs.FS
+	// Sessions keeps who is signed in. Cookie names the session cookie: "hsm_<port>", so two servers on one host do not clash.
+	Sessions *auth.Sessions
+	Cookie   string
+	// Hosts are the names, besides IP addresses, that the server answers to (see auth.KnownHost).
+	Hosts []string
+	// Check returns nil if user may sign in with password; ip is the client address. Its error goes to the log only.
+	Check func(user, password, ip string) error
+	// Backend returns the handler for user's API calls: a proxy to a worker that runs as that user.
+	Backend func(user string) (http.Handler, error)
+}
+
+// New builds the front: access log, LAN and host guards, security headers, sign-in, the static UI, and every other
+// /api/ call forwarded to the signed-in user's backend.
+func New(f Front) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
+	loginRoutes(mux, f)
+	mux.Handle("/api/", forward(f))
+	mux.Handle("/", http.FileServerFS(f.UI))
+	return logRequests(auth.LocalOnly(auth.KnownHost(f.Hosts, secure(mux))))
+}
+
+// API builds the data routes. It has no guards of its own: only the front may reach it.
+func API(d Deps) http.Handler {
+	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/processes", func(w http.ResponseWriter, r *http.Request) {
 		procs := d.Procs.Snapshot()
 		writeJSON(w, 200, map[string]any{"summary": d.Sys.Read(len(procs)), "procs": procs, "uid": d.UID})
@@ -70,9 +86,7 @@ func New(d Deps) http.Handler {
 	if d.ConfigDir != "" {
 		wallpaper(mux, d.ConfigDir)
 	}
-	loginRoutes(mux, d)
-	mux.Handle("/", http.FileServerFS(d.UI))
-	return auth.LocalOnly(auth.KnownHost(d.Hosts, secure(requireSession(d, mux))))
+	return mux
 }
 
 // secure adds headers and the CSRF guard: a state-changing request must be JSON and come from the page's own origin.

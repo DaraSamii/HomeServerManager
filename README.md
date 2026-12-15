@@ -1,6 +1,6 @@
 # HomeServerManager
 
-A web dashboard for a Linux home server. You install it on the server and open it from any computer on your home network. It shows system stats, a file manager, a process monitor, a terminal and settings. It runs as your own Linux user, so it sees only your files and can do only what you can do.
+A web dashboard for a Linux home server. You install it on the server and open it from any computer on your home network. It shows system stats, a file manager, a process monitor, a terminal and settings. You sign in with your Linux user name and password, and the files and terminal then run as that Linux user, so each person sees only their own files and can do only what they could do over SSH.
 
 ![Dashboard](docs/screenshots/02-dashboard.png)
 
@@ -12,47 +12,70 @@ A web dashboard for a Linux home server. You install it on the server and open i
 - **Terminal:** a full shell as your user, in the browser (xterm.js 6.0.0, vendored under MIT in `web/static/vendor`).
 - **Settings:** appearance, dashboard, files and terminal options, stored in your browser.
 
-Everything sits behind a sign-in page with an app password. On the network it is served over HTTPS with a certificate the server makes for itself.
+Everything sits behind a sign-in page that checks your Linux password through PAM. On the network it is served over HTTPS with a certificate the server makes for itself.
 
 ## Install
 
-On the server, as the user whose files the dashboard should show (not root):
+On the server, as a normal user who can use sudo:
 
 ```sh
 git clone https://github.com/DaraSamii/HomeServerManager
 cd HomeServerManager
-./install.sh
+./install.sh --users alice,bob   # leave out --users to let only yourself sign in
 ```
 
-You need Linux with systemd, Go 1.21 or newer (`sudo apt install golang-go` on Debian/Ubuntu, `sudo dnf install golang` on Fedora) and git. The script:
+You need Linux with systemd, git, Go 1.21 or newer, gcc and the PAM headers:
 
-1. builds the program into `~/.local/bin/homeservermanager` (Go downloads the exact toolchain it needs the first time),
-2. asks you to choose an app password (at least 8 characters; this is not your Linux password),
-3. starts a systemd user service on port 8787, or the next free port, and turns on lingering so it starts at boot,
-4. opens the port in firewalld or ufw if one is running (it asks for sudo),
-5. prints the addresses to open and the certificate fingerprint:
+- Debian/Ubuntu: `sudo apt install golang-go gcc libpam0g-dev`
+- Fedora: `sudo dnf install golang gcc pam-devel`
+
+The script:
+
+1. builds the program as you (Go downloads the exact toolchain it needs the first time),
+2. with sudo, installs it to `/usr/local/bin/homeservermanager`, with the `hsmctl` control script next to it,
+3. writes `/etc/pam.d/homeservermanager`, which uses the same password checks as a normal login (`password-auth` on Fedora, `common-auth` on Debian/Ubuntu),
+4. starts the `homeservermanager` system service on port 8787, or the next free port, and enables it at boot,
+5. opens the port in firewalld or ufw if one is running,
+6. prints the addresses to open and the certificate fingerprint:
 
 ```
-==> HomeServerManager is running for alice on port 8787. Open one of these on a computer in the same network:
+==> HomeServerManager is running on port 8787. These users can sign in: alice,bob
+==> Open one of these on a computer in the same network, and sign in with your Linux user name and password:
     https://192.168.1.20:8787
     https://myserver.local:8787   (if the computer resolves .local names)
 ```
 
-Copy an address into the browser on your PC. The browser warns that the certificate is not trusted, because the server signed it itself. Open the certificate details, check that its SHA-256 fingerprint matches the one the script printed, then accept and sign in with your app password.
+Copy an address into the browser on your PC. The browser warns that the certificate is not trusted, because the server signed it itself. Open the certificate details, check that its SHA-256 fingerprint matches the one the script printed, then accept and sign in with your Linux user name and password.
 
-### Options and upkeep
+**One address for everyone:** one copy runs as root and listens on one port. When a user signs in, it starts a helper process for that user that runs with that user's UID and groups; their files and terminal go through that helper. Only the users named in `--users` can sign in, and only normal accounts (UID 1000 and up).
+
+### Control it with hsmctl
 
 | Task | Command |
 |---|---|
-| Pick a port | `./install.sh --port 8790` |
-| Update | `git pull && ./install.sh` (keeps your port and password) |
-| Remove | `./install.sh --uninstall` (keeps `~/.config/homeservermanager`; delete it to remove the password and certificate) |
-| See logs | `journalctl --user -u homeservermanager` |
-| Restart | `systemctl --user restart homeservermanager` |
-| Change a forgotten password | `homeservermanager passwd`, then restart |
-| New certificate (e.g. the server got a new IP) | delete `cert.pem` and `key.pem` in `~/.config/homeservermanager`, then restart |
+| Is it running, and at which addresses? | `hsmctl status` |
+| Turn it off (and keep it off after a reboot) | `hsmctl stop` |
+| Turn it back on | `hsmctl start` |
+| Restart (open terminals close) | `hsmctl restart` |
+| Move it to another port (moves the firewall rule too) | `hsmctl port 8790` |
+| Read the log, or follow it | `hsmctl logs`, `hsmctl logs -f` |
+| Remove it | `hsmctl uninstall` (users' files are not touched) |
+| Update | `git pull && ./install.sh` (keeps the port and the user list) |
+| Change who may sign in | `./install.sh --users alice,bob,carol` |
+| New certificate (e.g. the server got a new IP) | `sudo rm /var/lib/homeservermanager/*.pem`, then `hsmctl restart` |
 
-**More than one person:** each Linux user clones the repo and runs `./install.sh` in their own account. The second one gets the next free port (8788, ...). Each instance has its own password and sees only that user's files.
+`hsmctl` uses sudo itself when you are not root.
+
+**Logs:** every sign-in, refused sign-in, sign-out, request (except the dashboard's and process table's polling), helper start and stop goes to `/var/log/homeservermanager/homeservermanager.log`, and also to the system journal (`journalctl -u homeservermanager`). logrotate rotates the file weekly and keeps 8 weeks.
+
+```
+login: refused "alice" from 192.168.1.30: Authentication failure
+login: alice signed in from 192.168.1.30
+worker for alice started (pid 4242, uid 1000)
+200 POST /api/files/mkdir user=alice ip=192.168.1.30 1ms
+```
+
+**Upgrading from the per-user version** (one copy per user with an app password): run `./install.sh` again. It stops and removes your old user service and binary. The old app password in `~/.config/homeservermanager` is not used any more. Other users with an old copy remove theirs with `systemctl --user disable --now homeservermanager`.
 
 **Optional tools:** install `ffmpeg` for video previews and `pdftoppm` (poppler-utils) for PDF previews. Without them those files keep their icons.
 
@@ -69,9 +92,14 @@ These were taken with a throwaway demo home folder and only demo processes.
 
 ## Security
 
-- Anyone with the app password gets a shell as your user. Pick a strong one.
+- Anyone who knows the password of a user in `--users` gets a shell as that user, and with it sudo if that user has sudo rights. Use strong Linux passwords.
 - Only use it on a network you trust. It is not built to face the internet; do not forward the port on your router.
-- Sign-in tries are rate limited: 5 per client address and 20 in all per 15 minutes. You stay signed in until you close the browser or log out, for 7 days at most. Sessions live in memory, so a restart signs everyone out.
+- The main process runs as root, because it needs root to check passwords and to start a process as each user. It does not serve files or terminals itself; the per-user helper does that, with the user's own UID and groups.
+- Sign-in tries are rate limited: 5 per client address and 20 in all per 15 minutes. The 20-in-all limit means any device on the network can keep everyone out of the web sign-in by sending wrong passwords. A user name that may not sign in gets the same answer as a wrong password, after 2 seconds (the delay Fedora's PAM adds after a wrong password; other systems may differ, which could show who is on the list).
+- If the system's PAM uses faillock (it is off on the Fedora 44 test machine; some systems turn it on), too many wrong passwords here can lock the real Linux account for a while, also for SSH and the console. Anyone on the network who knows an allowed user name can do that on purpose. On Fedora/RHEL, `authselect current` shows `with-faillock` when it is on.
+- Passwords travel inside HTTPS with the self-signed certificate, so check the fingerprint once before you accept it.
+- Terminals do not open a PAM or logind session (the server calls neither `pam_setcred` nor `pam_open_session`). So limits from `/etc/security/limits.conf` do not apply, the audit log does not record which user acted (no login UID), `XDG_RUNTIME_DIR` is not set, and every user's processes run inside the `homeservermanager` service. `hsmctl restart`, `hsmctl stop` or a crash of the service ends all of them, including `nohup` jobs and tmux sessions started in the web terminal, and one user's runaway processes count against the service. Use SSH for long jobs.
+- You stay signed in until you close the browser or log out, for 7 days at most. Sessions live in memory, so a restart signs everyone out.
 - The server answers only requests whose Host header is one of its own names or addresses, which blocks DNS rebinding.
 - Bound to loopback (`127.0.0.1`), it serves plain HTTP for local development; on any other address it serves HTTPS (TLS 1.2 or newer).
 
@@ -81,17 +109,17 @@ The UI is plain HTML/CSS/JS in `web/static`, embedded in the binary with `go:emb
 
 ```sh
 make test                      # go vet, go test and the JS tests (needs node)
-./bin/homeservermanager passwd # once, if you have no password yet
 make run                       # serves http://127.0.0.1:18787
 ```
 
-Use `XDG_CONFIG_HOME=/some/tmp/dir` on both commands to keep the dev password apart from an installed one. [`PLAN.md`](PLAN.md) holds the goals, architecture, security model, milestones and open questions.
+`make run` runs as you, so only you can sign in, with your own Linux password (it uses the `password-auth` PAM file, which exists on Fedora; on Debian/Ubuntu run `bin/homeservermanager serve -pam-service common-auth`). [`PLAN.md`](PLAN.md) holds the goals, architecture, security model, milestones and open questions.
 
 ## What is not checked yet
 
 - **Tested on:** Fedora 44 (x86_64) with Chrome and Brave. Not tested: Debian, Ubuntu, arm64, Firefox, Safari or phones. The screenshots come from headless Brave.
-- **install.sh** was tested with a fake home folder and stand-ins for `systemctl`, `loginctl` and `firewall-cmd`, not with real systemd or on Debian/Ubuntu.
-- **No outside review:** the security design (one instance per Linux user, an app password, a self-signed certificate) has not been reviewed by anyone outside the project.
+- **install.sh and hsmctl** were tested with a scratch install folder, inside a user namespace, and with stand-ins for `sudo`, `systemctl`, `firewall-cmd`, `curl` and `openssl`. They have not run against real systemd, a real firewall, or on Debian/Ubuntu. The Debian/Ubuntu PAM file (`common-auth`, `common-account`) is untested.
+- **Sign-in and the per-user helper** were tested end to end inside a user namespace with a fake user and the real Fedora PAM stack (`password-auth`): right and wrong password, the helper's UID and groups, file ownership, the terminal, sign-out and shutdown. Not tested: SELinux rules for a real root service, faillock, accounts with expired passwords, LDAP or SSSD users.
+- **No outside review:** the security design (a root process that checks passwords through PAM and starts a helper per user, and a self-signed certificate) has not been reviewed by anyone outside the project.
 - Browsers do not separate cookies by port. Another HTTPS service on the same host could receive the session cookie or send same-site requests.
 - Tailscale addresses (100.64.0.0/10) are refused; only loopback, private LAN and link-local addresses may connect.
 - The certificate's names and addresses are fixed when it is made. After a change, make a new one (see the table above).

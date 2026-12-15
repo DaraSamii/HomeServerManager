@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# hsmctl controls the HomeServerManager service that install.sh set up. It uses sudo when not run as root.
+#
+#   hsmctl status          is it running, and the addresses to open
+#   hsmctl start           start it now and at every boot
+#   hsmctl stop            stop it now and do not start it at boot (turn it off)
+#   hsmctl restart         restart it (open terminals close)
+#   hsmctl port 8790       move it to another port, and the firewall with it
+#   hsmctl logs [-f]       show the log (-f: keep following it)
+#   hsmctl uninstall       remove the service, program, settings and logs (users' own files are not touched)
+set -euo pipefail
+
+NAME=homeservermanager
+ROOT=${DESTDIR:-} # test hook: work on files below this folder instead of /
+UNIT="$ROOT/etc/systemd/system/$NAME.service"
+LOG="$ROOT/var/log/$NAME/$NAME.log"
+STATE="$ROOT/var/lib/$NAME"
+SUDO=sudo
+[ "$(id -u)" -eq 0 ] || [ -n "$ROOT" ] && SUDO=""
+[ -n "$ROOT" ] && echo "note: DESTDIR is set, so hsmctl works on the test files in $ROOT" >&2
+
+say() { printf '\033[1m==> %s\033[0m\n' "$*"; }
+die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+
+unit_port() { sed -n 's/.*-addr 0\.0\.0\.0:\([0-9]*\).*/\1/p' "$UNIT" 2>/dev/null; }
+in_use() { ss -Htln "sport = :$1" | grep -q .; }
+check_port() {
+	case "$1" in '' | *[!0-9]*) die "bad port '$1'" ;; esac
+	[ "$1" -ge 1024 ] && [ "$1" -le 65535 ] || die "port must be between 1024 and 65535"
+}
+need_unit() { [ -f "$UNIT" ] || die "HomeServerManager is not installed (run ./install.sh from its source folder)"; }
+
+# firewall open|close PORT: changes the port in firewalld or ufw if one of them is running.
+firewall() {
+	local verb=$1 port=$2
+	if systemctl is-active -q firewalld 2>/dev/null; then
+		if [ "$verb" = open ]; then
+			$SUDO firewall-cmd -q --query-port="$port/tcp" 2>/dev/null && return 0
+			$SUDO firewall-cmd -q --permanent --add-port="$port/tcp" && $SUDO firewall-cmd -q --reload
+		else
+			$SUDO firewall-cmd -q --permanent --remove-port="$port/tcp" 2>/dev/null && $SUDO firewall-cmd -q --reload || true
+		fi
+	elif command -v ufw >/dev/null && $SUDO ufw status 2>/dev/null | grep -q "Status: active"; then
+		if [ "$verb" = open ]; then $SUDO ufw allow "$port/tcp" >/dev/null; else $SUDO ufw delete allow "$port/tcp" >/dev/null || true; fi
+	fi
+}
+
+# wait_up PORT: waits up to 10 s for the server to answer.
+wait_up() {
+	for _ in $(seq 20); do
+		curl -skf "https://127.0.0.1:$1/api/health" >/dev/null && return 0
+		sleep 0.5
+	done
+	die "the service does not answer on port $1; see: hsmctl logs, or journalctl -u $NAME -n 50"
+}
+
+urls() {
+	local port fp
+	port=$(unit_port)
+	say "Open one of these on a computer in the same network, and sign in with your Linux user name and password:"
+	ip -4 -o addr show scope global | awk '$2 !~ /^(docker|br-|veth|virbr|tun|wg|tailscale)/ {split($4, a, "/"); print "    https://" a[1] ":'"$port"'"}'
+	echo "    https://$(hostname).local:$port   (if the computer resolves .local names)"
+	fp=$($SUDO openssl x509 -in "$STATE/cert.pem" -noout -fingerprint -sha256 2>/dev/null | cut -d= -f2 || true)
+	echo "The browser warns that the certificate is not trusted: the server made it itself. Before you accept, check"
+	echo "that the browser's SHA-256 fingerprint for it matches this one:"
+	echo "    ${fp:-(not made yet, or openssl is missing; see: hsmctl logs | grep fingerprint)}"
+}
+
+case "${1:-}" in
+status)
+	need_unit
+	systemctl status "$NAME" --no-pager -n 0 || true
+	if systemctl is-active -q "$NAME"; then urls; fi ;;
+start)
+	need_unit
+	$SUDO systemctl enable -q --now "$NAME"
+	wait_up "$(unit_port)"
+	urls ;;
+stop)
+	need_unit
+	$SUDO systemctl disable -q --now "$NAME"
+	say "Stopped. It will not start at boot; run 'hsmctl start' to turn it back on." ;;
+restart)
+	need_unit
+	$SUDO systemctl restart "$NAME"
+	wait_up "$(unit_port)"
+	say "Restarted." ;;
+port)
+	need_unit
+	new=${2:-}
+	check_port "$new"
+	old=$(unit_port)
+	[ "$new" != "$old" ] || { say "Already on port $new."; exit 0; }
+	in_use "$new" && die "port $new is taken by another program"
+	$SUDO sed -i "s/-addr 0\.0\.0\.0:$old /-addr 0.0.0.0:$new /" "$UNIT"
+	[ "$(unit_port)" = "$new" ] || die "could not change the port in $UNIT"
+	$SUDO systemctl daemon-reload
+	firewall open "$new" || echo "warning: could not open port $new in the firewall"
+	firewall close "$old"
+	if systemctl is-enabled -q "$NAME" 2>/dev/null; then
+		$SUDO systemctl restart "$NAME"
+		wait_up "$new"
+		say "Moved from port $old to $new."
+		urls
+	else
+		say "Port set to $new. The service is off; run 'hsmctl start' to start it."
+	fi ;;
+logs)
+	[ -f "$LOG" ] || $SUDO test -f "$LOG" || die "no log yet at $LOG"
+	if [ "${2:-}" = -f ]; then $SUDO tail -n 50 -f "$LOG"; else $SUDO tail -n 200 "$LOG"; fi
+	echo "(older logs: $LOG.1 and so on; the system journal has them too: journalctl -u $NAME)" >&2 ;;
+uninstall)
+	port=$(unit_port || true)
+	$SUDO systemctl disable -q --now "$NAME" 2>/dev/null || true
+	[ -n "$port" ] && firewall close "$port"
+	$SUDO rm -f "$UNIT" "$ROOT/etc/pam.d/$NAME" "$ROOT/etc/logrotate.d/$NAME" "$ROOT/usr/local/bin/$NAME"
+	$SUDO rm -rf "$STATE" "$ROOT/var/log/$NAME"
+	$SUDO systemctl daemon-reload || true
+	$SUDO rm -f "$ROOT/usr/local/bin/hsmctl"
+	say "HomeServerManager is removed. Users' files and their ~/.config/$NAME folders were not touched." ;;
+url) need_unit; urls ;;
+firewall) firewall "${2:?open or close}" "${3:?port}" ;; # used by install.sh
+-h | --help | help | "") sed -n '2,10p' "$0" ;;
+*) die "unknown command $1 (try: hsmctl help)" ;;
+esac

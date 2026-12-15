@@ -1,20 +1,28 @@
 #!/usr/bin/env bash
-# Installs HomeServerManager for the user who runs it (no root needed, except to open the firewall port):
-# builds the binary into ~/.local/bin, asks for an app password, and starts a systemd user service that serves
-# https://<this machine>:<port> on the local network. Each Linux user runs their own copy on their own port.
+# Installs HomeServerManager as a system service: one copy runs as root on one port, and each allowed Linux user
+# signs in with their own user name and password and gets their own files and terminal. Run it as a normal user
+# with sudo rights from the source folder; it asks for your sudo password.
 #
-#   ./install.sh               install or update, on port 8787 or the next free one
-#   ./install.sh --port 8790   install or update on a given port
-#   ./install.sh --uninstall   stop and remove the service and binary (keeps ~/.config/homeservermanager)
+#   ./install.sh                    install or update, on port 8787 or the next free one, for you
+#   ./install.sh --users dara,parsa which Linux users may sign in (default: you, or the list already installed)
+#   ./install.sh --port 8790        install or update on a given port
+#   ./install.sh --uninstall        remove everything it installed (users' files are not touched)
+#
+# Afterwards, control it with hsmctl: status, start, stop, restart, port N, logs [-f], uninstall.
 set -euo pipefail
 
 NAME=homeservermanager
-BIN="$HOME/.local/bin/$NAME"
-UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
-UNIT="$UNIT_DIR/$NAME.service"
-CONF="${XDG_CONFIG_HOME:-$HOME/.config}/$NAME"
+ROOT=${DESTDIR:-} # test hook: install below this folder, with no sudo and no service start
+BIN="$ROOT/usr/local/bin/$NAME"
+CTL="$ROOT/usr/local/bin/hsmctl"
+UNIT="$ROOT/etc/systemd/system/$NAME.service"
+PAMF="$ROOT/etc/pam.d/$NAME"
+ROT="$ROOT/etc/logrotate.d/$NAME"
 PORT=""
-ME=$(id -un) # $USER is not always set (su, containers), and set -u would stop the script
+USERS=""
+SUDO=sudo
+[ "$(id -u)" -eq 0 ] || [ -n "$ROOT" ] && SUDO=""
+[ -n "$ROOT" ] && echo "note: DESTDIR is set, so this is a test install into $ROOT (unset DESTDIR for a real one)" >&2
 
 say() { printf '\033[1m==> %s\033[0m\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
@@ -22,109 +30,135 @@ die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--port) PORT="${2:?--port needs a number}"; shift 2 ;;
-	--uninstall)
-		systemctl --user disable --now "$NAME.service" 2>/dev/null || true
-		rm -f "$UNIT" "$BIN"
-		systemctl --user daemon-reload || true
-		say "Removed the service and $BIN. Your password and certificate stay in $CONF; delete that folder to remove them."
-		exit 0 ;;
-	-h | --help) sed -n '2,8p' "$0"; exit 0 ;;
+	--users) USERS="${2:?--users needs a list like dara,parsa}"; shift 2 ;;
+	--uninstall) exec "$(dirname "$0")/hsmctl" uninstall ;;
+	-h | --help) sed -n '2,11p' "$0"; exit 0 ;;
 	*) die "unknown option $1 (try --help)" ;;
 	esac
 done
 
+[ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ] && die "run ./install.sh without sudo: it builds as you and calls sudo itself"
 [ "$(uname -s)" = Linux ] || die "HomeServerManager runs on Linux only"
-[ "$(id -u)" -ne 0 ] || die "run this as the user whose files the dashboard should show, not as root"
-systemctl --user show-environment >/dev/null 2>&1 || die "no systemd user session; log in as this user directly (not with su) and try again"
 cd "$(dirname "$0")"
-for c in ss ip curl; do command -v "$c" >/dev/null || die "$c is missing (Debian/Ubuntu: sudo apt install iproute2 curl)"; done
 [ -f go.mod ] || die "run this from the HomeServerManager source folder"
+for c in ss ip curl systemctl gcc; do
+	command -v "$c" >/dev/null || die "$c is missing (Debian/Ubuntu: sudo apt install iproute2 curl gcc; Fedora: sudo dnf install iproute curl gcc)"
+done
+[ -f /usr/include/security/pam_appl.h ] || die "the PAM headers are missing (Debian/Ubuntu: sudo apt install libpam0g-dev; Fedora: sudo dnf install pam-devel)"
+[ -n "$SUDO" ] && { command -v sudo >/dev/null || die "sudo is missing; run this as root instead"; }
 
-# 1. Port: keep the one already installed, else the given one, else the first free one from 8787.
-in_use() { ss -Htln "sport = :$1" | grep -q .; }
-if [ -z "$PORT" ] && [ -f "$UNIT" ]; then
-	PORT=$(sed -n 's/.*-addr 0\.0\.0\.0:\([0-9]*\).*/\1/p' "$UNIT")
+# 1. Users and port: keep what is installed unless told otherwise.
+if [ -f "$UNIT" ]; then
+	[ -n "$USERS" ] || USERS=$(sed -n 's/.*-users \([^ ]*\).*/\1/p' "$UNIT")
+	[ -n "$PORT" ] || PORT=$(sed -n 's/.*-addr 0\.0\.0\.0:\([0-9]*\).*/\1/p' "$UNIT")
+	OLD_PORT=$(sed -n 's/.*-addr 0\.0\.0\.0:\([0-9]*\).*/\1/p' "$UNIT")
 fi
+[ -n "$USERS" ] || USERS=$(id -un)
+for u in ${USERS//,/ }; do
+	[[ "$u" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || die "bad user name '$u' (the server takes lower-case letters, digits, _ and -, up to 32)"
+	uid=$(awk -F: -v u="$u" '$1 == u { print $3; exit }' /etc/passwd) # /etc/passwd, as the server reads it: no LDAP/SSSD users
+	[ -n "$uid" ] || die "no local Linux user named $u in /etc/passwd"
+	[ "$uid" -ge 1000 ] && [ "$uid" -ne 65534 ] || die "$u is a system account (UID $uid); only normal users (UID 1000 and up) can sign in"
+done
+
+in_use() { ss -Htln "sport = :$1" | grep -q .; }
 if [ -z "$PORT" ]; then
 	PORT=8787
 	while in_use "$PORT"; do PORT=$((PORT + 1)); done
 fi
 case "$PORT" in '' | *[!0-9]*) die "bad port '$PORT'" ;; esac
 [ "$PORT" -ge 1024 ] && [ "$PORT" -le 65535 ] || die "port must be between 1024 and 65535"
+if [ "$PORT" != "${OLD_PORT:-}" ] && in_use "$PORT"; then die "port $PORT is taken by another program; run again with --port <another port>"; fi
 
-[ -f "$CONF/password" ] || [ -t 0 ] || die "no password set yet; run this from a terminal so it can ask for one"
-
-# 2. Build. Go 1.21 or newer can fetch the exact toolchain go.mod asks for (GOTOOLCHAIN=auto; some distros turn it off).
+# 2. Build as you, not as root. Go 1.21 or newer can fetch the toolchain go.mod asks for (GOTOOLCHAIN=auto; some distros turn it off).
 command -v go >/dev/null || die "Go is not installed. Install it (Debian/Ubuntu: sudo apt install golang-go, Fedora: sudo dnf install golang) or see https://go.dev/dl/, then run this again"
 GOV=$(go env GOVERSION | sed 's/^go//')
 [ "$(printf '%s\n1.21\n' "$GOV" | sort -V | head -1)" = 1.21 ] || die "Go $GOV is too old; install Go 1.21 or newer (https://go.dev/dl/)"
 say "Building with Go $GOV (it may download a newer Go toolchain the first time)"
 VERSION=$(git describe --tags --always --dirty 2>/dev/null || echo dev)
-mkdir -p "$(dirname "$BIN")"
-GOTOOLCHAIN=auto go build -trimpath -ldflags "-X main.version=$VERSION" -o "$BIN.new" ./cmd/homeservermanager
-mv -f "$BIN.new" "$BIN"
+mkdir -p bin
+CGO_ENABLED=1 GOTOOLCHAIN=auto go build -trimpath -ldflags "-X main.version=$VERSION" -o bin/$NAME ./cmd/homeservermanager
 
-# 3. App password, asked once. It is separate from the Linux login password.
-if [ ! -f "$CONF/password" ]; then
-	say "Choose the password for signing in to the dashboard (at least 8 characters)"
-	"$BIN" passwd
+# 3. Install the files. `install` makes new files, so SELinux gives them the folder's label, not the home folder's.
+say "Installing (sudo may ask for your password)"
+$SUDO mkdir -p "$(dirname "$BIN")" "$(dirname "$UNIT")" "$(dirname "$PAMF")" "$(dirname "$ROT")"
+$SUDO install -m 0755 bin/$NAME "$BIN"
+$SUDO install -m 0755 hsmctl "$CTL"
+
+# PAM: the same checks as a normal login (password, expiry, locked accounts), from the distribution's own stack.
+if [ -f /etc/pam.d/password-auth ]; then
+	pam="auth include password-auth
+account include password-auth"
+elif [ -f /etc/pam.d/common-auth ]; then
+	pam="auth include common-auth
+account include common-account"
+else
+	die "found neither /etc/pam.d/password-auth nor /etc/pam.d/common-auth; write $PAMF by hand"
 fi
+printf '#%%PAM-1.0\n# HomeServerManager sign-in; written by install.sh\n%s\n' "$pam" | $SUDO tee "$PAMF" >/dev/null
 
-# 4. Service: starts at boot (lingering) and restarts if it crashes.
-mkdir -p "$UNIT_DIR"
-cat >"$UNIT" <<EOF
+# Service. No ProtectSystem, PrivateTmp or NoNewPrivileges: the terminal runs users' shells, and sudo must work there.
+$SUDO tee "$UNIT" >/dev/null <<EOF
 [Unit]
-Description=HomeServerManager for $ME
+Description=HomeServerManager dashboard
+After=network-online.target
+Wants=network-online.target
 
 [Service]
-ExecStart="$BIN" serve -addr 0.0.0.0:$PORT
+ExecStart="/usr/local/bin/$NAME" serve -addr 0.0.0.0:$PORT -users $USERS
 Restart=on-failure
 RestartSec=3
+RuntimeDirectory=$NAME
+RuntimeDirectoryMode=0700
+StateDirectory=$NAME
+StateDirectoryMode=0700
+LogsDirectory=$NAME
+LogsDirectoryMode=0750
 
 [Install]
-WantedBy=default.target
+WantedBy=multi-user.target
 EOF
-systemctl --user daemon-reload
-systemctl --user enable "$NAME.service" >/dev/null 2>&1
-if systemctl --user is-active -q "$NAME.service"; then
-	systemctl --user restart "$NAME.service"
-else
-	in_use "$PORT" && die "port $PORT is taken by another program; run again with --port <another port>"
-	systemctl --user start "$NAME.service"
-fi
-if [ "$(loginctl show-user "$ME" -p Linger --value 2>/dev/null)" != yes ]; then
-	loginctl enable-linger "$ME" || echo "warning: could not turn on lingering; the dashboard starts only after $ME logs in (ask an admin: sudo loginctl enable-linger $ME)"
+
+$SUDO tee "$ROT" >/dev/null <<EOF
+/var/log/$NAME/*.log {
+	weekly
+	rotate 8
+	compress
+	delaycompress
+	missingok
+	notifempty
+	copytruncate
+}
+EOF
+
+[ -n "$ROOT" ] && { say "Installed below $ROOT (test run: no service started)"; exit 0; }
+
+# 4. Remove the older per-user install (one copy per user, with an app password), if this user has one.
+if [ -f "$HOME/.config/systemd/user/$NAME.service" ]; then
+	say "Removing your older per-user install"
+	systemctl --user disable --now "$NAME.service" 2>/dev/null || true
+	rm -f "$HOME/.config/systemd/user/$NAME.service" "$HOME/.local/bin/$NAME"
+	systemctl --user daemon-reload 2>/dev/null || true
+	echo "note: its app password and certificate stay in ~/.config/$NAME; they are not used any more"
 fi
 
-# 5. Firewall: open the port if firewalld or ufw is running (needs sudo).
-fw=""
-if systemctl is-active -q firewalld 2>/dev/null; then
-	firewall-cmd -q --query-port="$PORT/tcp" 2>/dev/null || fw="firewall-cmd --permanent --add-port=$PORT/tcp && firewall-cmd --reload"
-elif command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then
-	fw="ufw allow $PORT/tcp"
-fi
-if [ -n "$fw" ]; then
-	say "Opening port $PORT/tcp in the firewall (sudo may ask for your password)"
-	if ! { [ -t 0 ] && sudo sh -c "$fw"; }; then
-		echo "warning: the port is still closed, so other computers cannot connect. Run: sudo sh -c '$fw'"
-	fi
-fi
-
-# 6. Wait until it answers, then print what to type on the other computer.
+# 5. Start, open the firewall, and wait until it answers.
+$SUDO systemctl daemon-reload
+$SUDO systemctl enable -q "$NAME"
+if systemctl is-active -q "$NAME"; then $SUDO systemctl restart "$NAME"; else $SUDO systemctl start "$NAME"; fi
+"$CTL" firewall open "$PORT" || echo "warning: could not open port $PORT in the firewall, so other computers cannot connect"
+if [ -n "${OLD_PORT:-}" ] && [ "$OLD_PORT" != "$PORT" ]; then "$CTL" firewall close "$OLD_PORT"; fi
 for _ in $(seq 20); do
 	curl -skf "https://127.0.0.1:$PORT/api/health" >/dev/null && break
 	sleep 0.5
 done
-curl -skf "https://127.0.0.1:$PORT/api/health" >/dev/null || die "the service did not start; see: journalctl --user -u $NAME -n 50"
-FP=$(openssl x509 -in "$CONF/cert.pem" -noout -fingerprint -sha256 2>/dev/null | cut -d= -f2 || true)
+curl -skf "https://127.0.0.1:$PORT/api/health" >/dev/null || die "the service did not start; see: hsmctl logs, or journalctl -u $NAME -n 50"
 
 echo
-say "HomeServerManager is running for $ME on port $PORT. Open one of these on a computer in the same network:"
-ip -4 -o addr show scope global | awk '$2 !~ /^(docker|br-|veth|virbr|tun|wg|tailscale)/ {split($4, a, "/"); print "    https://" a[1] ":'"$PORT"'"}'
-echo "    https://$(hostname).local:$PORT   (if the computer resolves .local names)"
+say "HomeServerManager is running on port $PORT. These users can sign in: $USERS"
+"$CTL" url
 echo
-echo "The browser warns that the certificate is not trusted: the server made it itself. Before you accept, check that"
-echo "the browser's SHA-256 fingerprint for it matches this one:"
-echo "    ${FP:-(install openssl to print it, or see: journalctl --user -u $NAME | grep fingerprint)}"
+echo "Control it with: hsmctl status | stop | start | restart | port <number> | logs [-f] | uninstall"
+echo "Log file: /var/log/$NAME/$NAME.log"
 command -v ffmpeg >/dev/null || echo "note: ffmpeg is not installed, so Files shows no video previews"
 command -v pdftoppm >/dev/null || echo "note: pdftoppm (poppler-utils) is not installed, so Files shows no PDF previews"
