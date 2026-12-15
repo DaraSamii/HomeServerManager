@@ -30,8 +30,8 @@ die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
 conf_get() { sed -n "s/^$1=//p" "$CONF" 2>/dev/null; }
 conf_set() { $SUDO sed -i "s|^$1=.*|$1=$2|" "$CONF" && [ "$(conf_get "$1")" = "$2" ] || die "could not set $1 in $CONF"; } # values are checked first: no | in them
-unit_port() { conf_get PORT; }
-in_use() { ss -Htln "sport = :$1" | grep -q .; }
+unit_port() { conf_get PORT || true; [ -f "$CONF" ] || sed -n 's/.*-addr 0\.0\.0\.0:\([0-9]*\).*/\1/p' "$UNIT" 2>/dev/null || true; } # no conf: an install older than #13
+in_use() { [ -n "$(ss -Htln "sport = :$1")" ]; }
 check_port() {
 	case "$1" in '' | *[!0-9]*) die "bad port '$1'" ;; esac
 	[ "$1" -ge 1024 ] && [ "$1" -le 65535 ] || die "port must be between 1024 and 65535"
@@ -49,7 +49,7 @@ check_user() {
 
 # apply MESSAGE: restarts the service if it is turned on, so a changed setting takes effect.
 apply() {
-	if systemctl is-enabled -q "$NAME" 2>/dev/null; then
+	if systemctl is-enabled -q "$NAME" 2>/dev/null || systemctl is-active -q "$NAME"; then
 		$SUDO systemctl restart "$NAME"
 		wait_up "$(unit_port)"
 		say "$1"
@@ -155,7 +155,7 @@ update)
 	say "Updating the source in $src"
 	git -C "$src" pull --ff-only
 	exec "$src/install.sh" ;;
-version) "$ROOT/usr/local/bin/$NAME" version ;;
+version) need_unit; "$ROOT/usr/local/bin/$NAME" version ;;
 logs)
 	[ -f "$LOG" ] || $SUDO test -f "$LOG" || die "no log yet at $LOG"
 	if [ "${2:-}" = -f ]; then $SUDO tail -n 50 -f "$LOG"; else $SUDO tail -n 200 "$LOG"; fi

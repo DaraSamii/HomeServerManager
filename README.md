@@ -30,7 +30,7 @@ cd HomeServerManager
 ./install.sh --users alice,bob
 ```
 
-You need Linux with systemd. If Go, gcc, curl, iproute or the PAM headers are missing, the script installs them with apt (Debian/Ubuntu) or dnf (Fedora) and sudo asks for your password. Go must be 1.21 or newer (Debian 13 and Ubuntu 24.04 ship newer ones).
+You need Linux with systemd. If Go, gcc, curl, iproute or the PAM headers are missing, the script installs them with apt (Debian/Ubuntu) or dnf (Fedora) and sudo asks for your password. Go must be 1.21 or newer, so that it can download the exact Go version the project asks for (this needs internet on the first build).
 
 The script:
 

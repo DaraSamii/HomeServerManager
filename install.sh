@@ -78,9 +78,15 @@ elif [ -f "$UNIT" ]; then # installed before the settings file existed: the valu
 fi
 [ -n "$PORT" ] || PORT=$OLD_PORT
 [ -n "$USERS" ] || USERS=$(id -un)
-for u in ${USERS//,/ }; do ./hsmctl check-user "$u"; done
+list="" # rebuilt from the checked names, so "a b", "a,,b" and repeats become a clean a,b
+for u in ${USERS//,/ }; do
+	./hsmctl check-user "$u"
+	[[ ",$list," == *",$u,"* ]] || list+=",$u"
+done
+USERS=${list#,}
+[ -n "$USERS" ] || die "--users is empty"
 
-in_use() { ss -Htln "sport = :$1" | grep -q .; }
+in_use() { [ -n "$(ss -Htln "sport = :$1")" ]; }
 if [ -z "$PORT" ]; then
 	PORT=8787
 	while in_use "$PORT"; do PORT=$((PORT + 1)); done
@@ -173,10 +179,14 @@ fi
 
 # 5. Start, open the firewall, and wait until it answers.
 $SUDO systemctl daemon-reload
-$SUDO systemctl enable -q "$NAME"
-if systemctl is-active -q "$NAME"; then $SUDO systemctl restart "$NAME"; else $SUDO systemctl start "$NAME"; fi
 "$CTL" firewall open "$PORT" || echo "warning: could not open port $PORT in the firewall, so other computers cannot connect"
 if [ -n "$OLD_PORT" ] && [ "$OLD_PORT" != "$PORT" ]; then "$CTL" firewall close "$OLD_PORT"; fi
+if [ -n "$OLD_PORT" ] && ! systemctl is-enabled -q "$NAME" 2>/dev/null && ! systemctl is-active -q "$NAME"; then
+	say "Updated. The service was turned off (hsmctl stop), so it stays off; run 'hsmctl start' to turn it on."
+	exit 0
+fi
+$SUDO systemctl enable -q "$NAME"
+if systemctl is-active -q "$NAME"; then $SUDO systemctl restart "$NAME"; else $SUDO systemctl start "$NAME"; fi
 for _ in $(seq 20); do
 	curl -skf "https://127.0.0.1:$PORT/api/health" >/dev/null && break
 	sleep 0.5

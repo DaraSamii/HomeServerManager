@@ -18,9 +18,9 @@ main() {
 	if ! command -v git >/dev/null; then
 		echo "==> Installing git (sudo may ask for your password)"
 		if command -v apt-get >/dev/null; then
-			sudo apt-get update -q && sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -q git
+			{ sudo apt-get update -q && sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -q git; } || die "could not install git"
 		elif command -v dnf >/dev/null; then
-			sudo dnf install -y git
+			sudo dnf install -y git || die "could not install git"
 		else
 			die "git is missing; install it and run this again"
 		fi
