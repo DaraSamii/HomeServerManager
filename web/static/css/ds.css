@@ -67,6 +67,8 @@ html.solid .menu,html.solid dialog,html.solid .toast{background:var(--solid);-we
 }
 html.still *,html.still *::before,html.still *::after{transition:none!important;animation:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:1ms!important;animation-duration:1ms!important}}
+/* Separate rule: a browser without view transitions drops any selector list that names them. */
+@media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation-duration:1ms!important}}
 
 /* Icons */
 .ic{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:-3px}
