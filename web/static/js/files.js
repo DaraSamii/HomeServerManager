@@ -21,6 +21,9 @@ const parent = p => p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '.';
 const ext = n => { const i = n.lastIndexOf('.'); return i > 0 ? n.slice(i + 1).toLowerCase() : ''; };
 const loc = o => o.startsWith('/') ? parent(o) : parent(o) === '.' ? '~' : '~/' + parent(o);
 const kind = e => e.dir ? 'dir' : e.link ? 'link' : KIND[ext(e.name)] || 'file';
+// thumbnails come from the server (pdftoppm, ffmpeg); a failed one falls back to the type icon through the img's onerror
+const hasThumb = e => e.p && (['image', 'video'].includes(kind(e)) || (!e.dir && ext(e.name) === 'pdf'));
+const thumb = e => `<img loading="lazy" alt="" class="t-${kind(e)}" src="${esc('/api/files/thumb?path=' + encodeURIComponent(e.p) + '&m=' + e.mtime)}">`;
 const editable = e => !e.dir && !e.link && (TEXT.has(ext(e.name)) || !ext(e.name)); // no extension: .bashrc, Makefile, README
 const media = e => ['image', 'video', 'music', 'archive'].includes(kind(e)) || ext(e.name) === 'pdf';
 // Documents, code and unknown files get a page with a coloured extension tag (PDF red, Word blue, ...), so formats differ at a glance.
@@ -177,7 +180,7 @@ function render(note = '') {
     list.innerHTML = `<div class="empty">${icon(mode === 'trash' ? 'trash' : query ? 'search' : 'folder', 'xl')}<div>${mode === 'trash' ? 'Trash is empty' : query ? 'No matches' : 'This folder is empty'}</div>${mode === 'dir' && !query ? '<div class="faint">Drop files here to upload them</div>' : ''}</div>`;
   } else if (S.filesView === 'grid' && mode === 'dir') {
     list.innerHTML = '<div class="grid">' + items.map((e, i) => `<div class="gi${sel.has(i) ? ' sel' : ''}${cutSet.has(e.p) ? ' cut' : ''}${e.name[0] === '.' ? ' hid' : ''}" data-i="${i}" draggable="true" title="${esc(e.name)}">
-      <div class="th">${kind(e) === 'image' && e.size < 5 << 20 ? `<img loading="lazy" alt="" src="${esc(fileURL(e.p, true))}">` : fic(e)}</div><div class="n">${esc(e.name)}</div></div>`).join('') + '</div>';
+      <div class="th${kind(e) === 'video' ? ' vid' : ''}">${hasThumb(e) ? thumb(e) : fic(e)}</div><div class="n">${esc(e.name)}</div></div>`).join('') + '</div>';
     for (const img of $$('img', list)) img.onerror = () => { const e = items[idx(img)]; if (e) img.outerHTML = fic(e); };
   } else {
     const cols = mode === 'trash' ? [['name', 'Name'], ['orig', 'Original location'], ['mtime', 'Deleted', 1], ['size', 'Size', 1]] :
@@ -238,12 +241,13 @@ function pane() {
     return;
   }
   const e = s[0], k = kind(e);
-  p.innerHTML = `<div class="pv">${k === 'image' && e.p ? `<img alt="" src="${esc(fileURL(e.p, true))}">` : fic(e)}</div><h4>${esc(e.name)}</h4>
+  p.innerHTML = `<div class="pv">${k === 'image' && e.p ? `<img alt="" src="${esc(fileURL(e.p, true))}">` : hasThumb(e) ? thumb(e) : fic(e)}</div><h4>${esc(e.name)}</h4>
     <dl class="props">${mode === 'trash' ? `<dt>From</dt><dd>${esc(loc(e.orig))}</dd><dt>Deleted</dt><dd>${esc((e.deleted || '').replace('T', ' '))}</dd>` : ''}
     <dt>Type</dt><dd>${e.dir ? 'Folder' : esc(ext(e.name).toUpperCase() || 'File')}</dd><dt>Size</dt><dd id="f-psize">${e.dir ? '…' : bytes(e.size) + ` <span class="faint">(${(e.size || 0).toLocaleString()} B)</span>`}</dd>
     <dt>Modified</dt><dd>${date(e.mtime)}</dd><dt>Mode</dt><dd class="mono">${esc(e.mode)}</dd>${query ? `<dt>Folder</dt><dd>~/${esc(e.parent === '.' ? '' : e.parent)}</dd>` : ''}</dl>
     <div class="acts">${mode === 'trash' ? `<button class="btn" data-a="restore">${icon('restore')}Restore</button>` : `<button class="btn" data-a="open">${icon('external')}Open</button>${e.dir ? '' : `<button class="btn" data-a="dl">${icon('download')}Download</button>`}`}</div>`;
   $('.acts', p).onclick = ev => { const a = ev.target.closest('button')?.dataset.a; if (a === 'open') open(e); if (a === 'dl') download([e]); if (a === 'restore') restore(); };
+  const pi = $('.pv img', p); if (pi) pi.onerror = () => { pi.outerHTML = fic(e); };
   if (e.dir && e.p) statTimer = setTimeout(async () => { // folder sizes need a walk, so only after the selection settles
     try { const st = await api('/api/files/stat?path=' + encodeURIComponent(e.p)); const el = $('#f-psize'); if (el && items[cur] === e) el.textContent = `${bytes(st.total)} in ${st.items.toLocaleString()} items${st.partial ? ' (at least)' : ''}`; } catch {}
   }, 300);

@@ -116,6 +116,31 @@ func filesRoutes(mux *http.ServeMux, f *files.Files) {
 		h.Set("Content-Type", ctype)
 		http.ServeContent(w, r, "", fi.ModTime(), fh)
 	})
+	mux.HandleFunc("GET /api/files/thumb", func(w http.ResponseWriter, r *http.Request) {
+		fh, fi, err := f.OpenFile(q(r, "path"))
+		if err != nil {
+			fileErr(w, err)
+			return
+		}
+		defer fh.Close()
+		h := w.Header()
+		h.Set("Cache-Control", "private, max-age=86400")                // the page puts the mtime in the URL, so an edited file gets a new one
+		h.Set("Content-Security-Policy", "sandbox; default-src 'none'") // like downloads: an SVG opened directly cannot run script
+		ext := strings.ToLower(path.Ext(fi.Name()))
+		img, err := thumb(r.Context(), fh, ext)
+		if err == nil {
+			h.Set("Content-Type", "image/jpeg")
+			w.Write(img)
+			return
+		}
+		// no ffmpeg, or SVG and icons: a small image is its own thumbnail
+		if ctype := inlineTypes[ext]; strings.HasPrefix(ctype, "image/") && fi.Size() < 5<<20 {
+			h.Set("Content-Type", ctype)
+			http.ServeContent(w, r, "", fi.ModTime(), fh)
+			return
+		}
+		writeJSON(w, 404, map[string]string{"error": "no preview"})
+	})
 	mux.HandleFunc("GET /api/files/zip", func(w http.ResponseWriter, r *http.Request) {
 		paths := r.URL.Query()["path"]
 		if len(paths) == 0 {
