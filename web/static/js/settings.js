@@ -11,10 +11,10 @@ const GROUPS = [
     ['wall', 'Wallpaper', '', 'walls'],
     ['wallUp', 'Upload a picture', 'From this device, up to 25 MiB. It is kept on the server and shows on every browser that picks Image.', 'upload'],
     ['wallImg', 'Or use a file on the server', 'A path in your home folder, e.g. Pictures/bg.jpg; clear it to show the uploaded picture. Right-click an image in Files for "Use as wallpaper".', {text: {ph: 'Pictures/wallpaper.jpg'}}],
-    ['bgBlur', 'Wallpaper blur', '', {min: 0, max: 40, step: 1, unit: 'px'}],
-    ['bgDim', 'Wallpaper darkness', 'Darkens the wallpaper behind the panels.', {min: 0, max: 80, step: 1, unit: '%'}],
-    ['panelA', 'Panel opacity', 'How solid the glass panels are.', {min: 10, max: 95, step: 1, unit: '%'}],
-    ['panelBlur', 'Panel blur', 'Frosted-glass strength.', {min: 0, max: 60, step: 1, unit: 'px'}],
+    ['bgBlur', 'Wallpaper blur', '', {min: 0, max: 40, step: 10, unit: 'px'}],
+    ['bgDim', 'Wallpaper darkness', 'Darkens the wallpaper behind the panels.', {min: 0, max: 80, step: 20, unit: '%'}],
+    ['panelA', 'Panel opacity', 'How solid the glass panels are.', {min: 15, max: 95, step: 20, unit: '%'}],
+    ['panelBlur', 'Panel blur', 'Frosted-glass strength.', {min: 0, max: 48, step: 12, unit: 'px'}],
     ['solid', 'Solid panels', 'Turns off transparency; faster on weak GPUs.', 'switch'],
     ['still', 'Reduce motion', 'Turns off animations and transitions.', 'switch'],
   ]],
@@ -76,6 +76,7 @@ function sync() {
     if (i.type === 'checkbox') i.checked = !!v;
     else if (document.activeElement !== i) i.value = v;
     if (i.type === 'range') {
+      if (+i.value !== v) return set(i.dataset.k, +i.value); // a value saved before the slider had 5 steps: snap it, and set() runs sync again
       $(`output[data-o="${i.dataset.k}"]`, root).textContent = v + i.dataset.unit;
       i.style.setProperty('--p', (v - i.min) / (i.max - i.min) * 100 + '%'); // filled part of the track in Chrome
     }
