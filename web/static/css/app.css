@@ -10,7 +10,7 @@
 .logo .ic{width:17px;height:17px}
 .tabs{margin:0 auto;border-radius:12px;padding:3px}
 .seg a{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 14px;border-radius:9px;color:var(--text-2);text-decoration:none;font-weight:500;
-  transition:background var(--t2) var(--ease),color var(--t2)}
+  transition:color var(--t2)}
 .seg a:hover{color:var(--text)}
 .seg a.on{color:var(--text)}
 .tabs{position:relative}

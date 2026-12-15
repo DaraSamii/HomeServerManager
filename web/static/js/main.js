@@ -18,6 +18,7 @@ const ORDER = Object.keys(TABS);
 const SLIDE = {duration: 420, easing: 'cubic-bezier(.32,.72,0,1)'};
 const pill = document.createElement('i');
 pill.className = 'pill';
+pill.setAttribute('aria-hidden', 'true');
 $('#tabs').prepend(pill);
 let cur = null, slide = [];
 
@@ -26,7 +27,8 @@ function place() {
   const a = $('#tabs a.on');
   if (a) { pill.style.width = a.offsetWidth + 'px'; pill.style.transform = `translateX(${a.offsetLeft}px)`; }
 }
-new ResizeObserver(place).observe($('#tabs'));
+// On a resize (or the first layout) jump into place; the transition is only for tab changes.
+new ResizeObserver(() => { pill.classList.remove('ready'); place(); requestAnimationFrame(() => pill.classList.add('ready')); }).observe($('#tabs'));
 
 // End any running slide at once: only the current view stays shown.
 function settle() {
@@ -38,6 +40,8 @@ function settle() {
 function route() {
   const h = TABS[location.hash.slice(1)] ? location.hash.slice(1) : 'dash';
   if (h === cur) return;
+  // A change during a slide sends the half-arrived view out from where it is now, not from its resting place.
+  const from = slide.length ? getComputedStyle($('#' + cur)).transform : 'none';
   settle();
   closeMenu();
   const old = cur;
@@ -45,7 +49,6 @@ function route() {
   cur = h;
   for (const a of $$('#tabs a')) { const on = a.hash === '#' + h; a.classList.toggle('on', on); a.setAttribute('aria-current', on ? 'page' : 'false'); }
   place();
-  requestAnimationFrame(() => pill.classList.add('ready'));
   const el = $('#' + h); el.hidden = false;
   const mod = TABS[h][2];
   if (!started.has(h)) { started.add(h); mod.init(el); }
@@ -58,7 +61,7 @@ function route() {
   // Transform only: opacity on a view would turn off the backdrop blur of the panels inside it.
   const dir = ORDER.indexOf(h) > ORDER.indexOf(old) ? 1 : -1, off = d => `translateX(calc(${d} * (100% + 32px)))`;
   o.hidden = false; o.classList.add('out');
-  slide = [el.animate([{transform: off(dir)}, {transform: 'none'}], SLIDE), o.animate([{transform: 'none'}, {transform: off(-dir)}], SLIDE)];
+  slide = [el.animate([{transform: off(dir)}, {transform: 'none'}], SLIDE), o.animate([{transform: from}, {transform: off(-dir)}], SLIDE)];
   slide[1].onfinish = settle;
 }
 addEventListener('hashchange', route);
