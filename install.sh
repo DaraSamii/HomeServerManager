@@ -14,6 +14,7 @@ UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 UNIT="$UNIT_DIR/$NAME.service"
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}/$NAME"
 PORT=""
+ME=$(id -un) # $USER is not always set (su, containers), and set -u would stop the script
 
 say() { printf '\033[1m==> %s\033[0m\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
@@ -24,7 +25,7 @@ while [ $# -gt 0 ]; do
 	--uninstall)
 		systemctl --user disable --now "$NAME.service" 2>/dev/null || true
 		rm -f "$UNIT" "$BIN"
-		systemctl --user daemon-reload
+		systemctl --user daemon-reload || true
 		say "Removed the service and $BIN. Your password and certificate stay in $CONF; delete that folder to remove them."
 		exit 0 ;;
 	-h | --help) sed -n '2,8p' "$0"; exit 0 ;;
@@ -36,6 +37,7 @@ done
 [ "$(id -u)" -ne 0 ] || die "run this as the user whose files the dashboard should show, not as root"
 systemctl --user show-environment >/dev/null 2>&1 || die "no systemd user session; log in as this user directly (not with su) and try again"
 cd "$(dirname "$0")"
+for c in ss ip curl; do command -v "$c" >/dev/null || die "$c is missing (Debian/Ubuntu: sudo apt install iproute2 curl)"; done
 [ -f go.mod ] || die "run this from the HomeServerManager source folder"
 
 # 1. Port: keep the one already installed, else the given one, else the first free one from 8787.
@@ -72,10 +74,10 @@ fi
 mkdir -p "$UNIT_DIR"
 cat >"$UNIT" <<EOF
 [Unit]
-Description=HomeServerManager for $USER
+Description=HomeServerManager for $ME
 
 [Service]
-ExecStart=$BIN serve -addr 0.0.0.0:$PORT
+ExecStart="$BIN" serve -addr 0.0.0.0:$PORT
 Restart=on-failure
 RestartSec=3
 
@@ -90,8 +92,8 @@ else
 	in_use "$PORT" && die "port $PORT is taken by another program; run again with --port <another port>"
 	systemctl --user start "$NAME.service"
 fi
-if [ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null)" != yes ]; then
-	loginctl enable-linger "$USER" || echo "warning: could not turn on lingering; the dashboard starts only after $USER logs in (ask an admin: sudo loginctl enable-linger $USER)"
+if [ "$(loginctl show-user "$ME" -p Linger --value 2>/dev/null)" != yes ]; then
+	loginctl enable-linger "$ME" || echo "warning: could not turn on lingering; the dashboard starts only after $ME logs in (ask an admin: sudo loginctl enable-linger $ME)"
 fi
 
 # 5. Firewall: open the port if firewalld or ufw is running (needs sudo).
@@ -117,7 +119,7 @@ curl -skf "https://127.0.0.1:$PORT/api/health" >/dev/null || die "the service di
 FP=$(openssl x509 -in "$CONF/cert.pem" -noout -fingerprint -sha256 2>/dev/null | cut -d= -f2 || true)
 
 echo
-say "HomeServerManager is running for $USER on port $PORT. Open one of these on a computer in the same network:"
+say "HomeServerManager is running for $ME on port $PORT. Open one of these on a computer in the same network:"
 ip -4 -o addr show scope global | awk '$2 !~ /^(docker|br-|veth|virbr|tun|wg|tailscale)/ {split($4, a, "/"); print "    https://" a[1] ":'"$PORT"'"}'
 echo "    https://$(hostname).local:$PORT   (if the computer resolves .local names)"
 echo
