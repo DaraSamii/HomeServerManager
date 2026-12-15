@@ -239,6 +239,7 @@ func (c *Collector) cpu() CPU {
 		}
 		cur = append(cur, v)
 	}
+	out.PerCore = []float64{}
 	if len(c.prevCPU) == len(cur) {
 		for i, v := range cur {
 			var d [8]float64
@@ -336,7 +337,7 @@ var realFS = map[string]bool{"ext2": true, "ext3": true, "ext4": true, "xfs": tr
 	"vfat": true, "exfat": true, "ntfs": true, "ntfs3": true, "fuseblk": true, "nfs": true, "nfs4": true, "cifs": true, "bcachefs": true}
 
 func (c *Collector) disks() []Disk {
-	var out []Disk
+	out := []Disk{} // never nil: the page reads JSON null as a failed poll
 	seen := map[string]bool{}
 	for _, l := range strings.Split(c.read(c.proc, "mounts"), "\n") {
 		f := strings.Fields(l)
@@ -368,7 +369,7 @@ func (c *Collector) rates(key string, in, out uint64, dt float64) (float64, floa
 // diskIO reads /proc/diskstats for whole physical disks only (those with /sys/block/X/device), so partitions
 // and device-mapper layers are not counted twice. Sectors are 512 bytes in this file.
 func (c *Collector) diskIO(dt float64) []IO {
-	var out []IO
+	out := []IO{} // never nil: the page reads JSON null as a failed poll
 	for _, l := range strings.Split(c.read(c.proc, "diskstats"), "\n") {
 		f := strings.Fields(l)
 		if len(f) < 10 {
@@ -387,7 +388,7 @@ func (c *Collector) diskIO(dt float64) []IO {
 }
 
 func (c *Collector) net(dt float64) []IO {
-	var out []IO
+	out := []IO{} // never nil: the page reads JSON null as a failed poll
 	for _, l := range strings.Split(c.read(c.proc, "net/dev"), "\n") {
 		name, rest, ok := strings.Cut(l, ":")
 		name = strings.TrimSpace(name)
@@ -411,7 +412,7 @@ func (c *Collector) net(dt float64) []IO {
 var cpuChips = map[string]bool{"coretemp": true, "k10temp": true, "zenpower": true, "cpu_thermal": true, "soc_thermal": true}
 
 func (c *Collector) temps() ([]Temp, float64) {
-	var out []Temp
+	out := []Temp{} // never nil: the page reads JSON null as a failed poll
 	var cpu, max float64
 	cores := c.coreCPUs()
 	dirs, _ := filepath.Glob(filepath.Join(c.sys, "class/hwmon/hwmon*"))
@@ -508,7 +509,7 @@ func cpuList(s string) []int {
 }
 
 func (c *Collector) battery() []Battery {
-	var out []Battery
+	out := []Battery{} // never nil: the page reads JSON null as a failed poll
 	dirs, _ := filepath.Glob(filepath.Join(c.sys, "class/power_supply/*"))
 	ac := false
 	for _, d := range dirs {
@@ -539,9 +540,9 @@ func (c *Collector) battery() []Battery {
 
 // Top returns the n busiest processes by CPU, then the n largest by memory, for the dashboard.
 func Top(ps []Proc, n int) map[string][]Proc {
-	byCPU := append([]Proc(nil), ps...)
+	byCPU := append([]Proc{}, ps...)
 	sort.Slice(byCPU, func(i, j int) bool { return byCPU[i].CPU > byCPU[j].CPU })
-	byMem := append([]Proc(nil), ps...)
+	byMem := append([]Proc{}, ps...)
 	sort.Slice(byMem, func(i, j int) bool { return byMem[i].RSS > byMem[j].RSS })
 	return map[string][]Proc{"cpu": byCPU[:min(n, len(byCPU))], "mem": byMem[:min(n, len(byMem))]}
 }

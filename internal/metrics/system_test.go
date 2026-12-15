@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -109,6 +110,18 @@ func TestCollectorFixture(t *testing.T) {
 	}
 	if b, _ := json.Marshal(c.History(time.Now().UnixMilli())); string(b) != "[]" {
 		t.Errorf("History with no new points must encode as [], got %s", b)
+	}
+}
+
+// The page treats a JSON null list as a failed poll, so a host with no disks, sensors or processes must still send [].
+func TestCollectorEmptyHostHasNoNull(t *testing.T) {
+	root := t.TempDir()
+	c := NewCollector(filepath.Join(root, "proc"), filepath.Join(root, "sys"), filepath.Join(root, "etc"))
+	c.Sample(time.UnixMilli(1_000_000))
+	c.Sample(time.UnixMilli(1_002_000))
+	b, _ := json.Marshal(map[string]any{"now": c.Snapshot(), "top": Top(nil, 5)})
+	if strings.Contains(string(b), "null") {
+		t.Errorf("null in dashboard JSON: %s", b)
 	}
 }
 
