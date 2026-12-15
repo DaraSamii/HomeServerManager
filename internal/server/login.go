@@ -1,65 +1,134 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"net/http"
-	"strings"
+	"time"
 
 	"github.com/DaraSamii/HomeServerManager/internal/auth"
 )
 
-// requireSession lets API calls through only with a live session cookie. Health and login stay open, and so do the
-// static UI files: they hold no data, and the page shows the sign-in form when an API call answers 401.
-func requireSession(d Deps, next http.Handler) http.Handler {
+// forward sends an API call to the signed-in user's backend, or answers 401. The static UI files stay open: they hold
+// no data, and the page shows the sign-in form when an API call answers 401.
+func forward(f Front) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if p := r.URL.Path; strings.HasPrefix(p, "/api/") && p != "/api/health" && p != "/api/login" {
-			c, err := r.Cookie(d.Cookie)
-			if err != nil || !d.Sessions.Valid(c.Value) {
-				writeJSON(w, 401, map[string]string{"error": "sign in first"})
-				return
-			}
+		user, ok := "", false
+		if c, err := r.Cookie(f.Cookie); err == nil {
+			user, ok = f.Sessions.User(c.Value)
 		}
-		next.ServeHTTP(w, r)
+		if !ok {
+			writeJSON(w, 401, map[string]string{"error": "sign in first"})
+			return
+		}
+		setUser(r, user)
+		h, err := f.Backend(user)
+		if err != nil {
+			log.Printf("worker for %s: %v", user, err)
+			writeJSON(w, 502, map[string]string{"error": "the server could not start your session; see its log"})
+			return
+		}
+		r.Header.Del("Cookie") // the worker has no use for the session ID
+		h.ServeHTTP(w, r)
 	})
 }
 
-func loginRoutes(mux *http.ServeMux, d Deps) {
+func loginRoutes(mux *http.ServeMux, f Front) {
 	lim := auth.NewLimiter()
 	mux.HandleFunc("POST /api/login", func(w http.ResponseWriter, r *http.Request) {
-		var in struct{ Password string }
+		var in struct{ User, Password string }
 		if json.NewDecoder(r.Body).Decode(&in) != nil {
 			writeJSON(w, 400, map[string]string{"error": "bad json"})
 			return
 		}
 		ip := auth.ClientIP(r)
 		if !lim.Allow(ip) {
+			log.Printf("login: too many failures from %s", ip)
 			writeJSON(w, 429, map[string]string{"error": "too many wrong passwords, try again in 15 minutes"})
 			return
 		}
-		ok, err := auth.CheckPassword(d.PasswordFile, in.Password)
-		if err != nil {
-			log.Print("login: ", err) // the path and cause go to the owner's log, not to whoever is knocking
-			writeJSON(w, 500, map[string]string{"error": "the server has no usable password; see its log"})
-			return
+		name := in.User
+		if len(name) > 64 {
+			name = name[:64] // the log line stays short whatever the client sends
 		}
-		if !ok {
-			log.Printf("login: wrong password from %s", ip)
-			writeJSON(w, 401, map[string]string{"error": "wrong password"})
+		// One answer for an unknown user and a wrong password, so the reply does not say which names exist.
+		if err := f.Check(in.User, in.Password, ip); err != nil {
+			log.Printf("login: refused %q from %s: %v", name, ip, err)
+			writeJSON(w, 401, map[string]string{"error": "wrong user name or password"})
 			return
 		}
 		lim.Forgive(ip)
+		setUser(r, in.User)
+		log.Printf("login: %s signed in from %s", in.User, ip)
 		// No MaxAge: the browser drops the cookie when it closes, and the server ends the session after its lifetime anyway.
-		http.SetCookie(w, &http.Cookie{Name: d.Cookie, Value: d.Sessions.New(), Path: "/", HttpOnly: true,
+		http.SetCookie(w, &http.Cookie{Name: f.Cookie, Value: f.Sessions.New(in.User), Path: "/", HttpOnly: true,
+			Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode})
+		writeJSON(w, 200, map[string]any{"ok": true, "user": in.User})
+	})
+	mux.HandleFunc("POST /api/logout", func(w http.ResponseWriter, r *http.Request) {
+		if c, err := r.Cookie(f.Cookie); err == nil {
+			if user, ok := f.Sessions.User(c.Value); ok {
+				setUser(r, user)
+				log.Printf("login: %s signed out", user)
+			}
+			f.Sessions.End(c.Value)
+		}
+		http.SetCookie(w, &http.Cookie{Name: f.Cookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true,
 			Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode})
 		writeJSON(w, 200, map[string]bool{"ok": true})
 	})
-	mux.HandleFunc("POST /api/logout", func(w http.ResponseWriter, r *http.Request) {
-		if c, err := r.Cookie(d.Cookie); err == nil {
-			d.Sessions.End(c.Value)
-		}
-		http.SetCookie(w, &http.Cookie{Name: d.Cookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true,
-			Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode})
-		writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+type userKey struct{}
+
+// setUser tells logRequests who made the request.
+func setUser(r *http.Request, user string) {
+	if p, ok := r.Context().Value(userKey{}).(*string); ok {
+		*p = user
+	}
+}
+
+// recorder notes the status code. Unwrap lets http.ResponseController reach Flush for the terminal stream.
+type recorder struct {
+	http.ResponseWriter
+	code int
+}
+
+func (r *recorder) WriteHeader(code int) {
+	if r.code == 0 {
+		r.code = code
+	}
+	r.ResponseWriter.WriteHeader(code)
+}
+
+func (r *recorder) Write(b []byte) (int, error) {
+	if r.code == 0 {
+		r.code = 200
+	}
+	return r.ResponseWriter.Write(b)
+}
+
+func (r *recorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+
+// logRequests writes one line per request: status, method, URL, user, client address and time taken. The dashboard
+// and process polls (every 2 s per open tab) are left out when they succeed.
+func logRequests(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start, user, rec := time.Now(), new(string), &recorder{ResponseWriter: w}
+		defer func() { // deferred: the proxy ends a stream the browser dropped with panic(http.ErrAbortHandler)
+			code := rec.code
+			if code == 0 {
+				code = 200
+			}
+			if code < 400 && r.Method == http.MethodGet && (r.URL.Path == "/api/dashboard" || r.URL.Path == "/api/processes") {
+				return
+			}
+			if *user == "" {
+				*user = "-"
+			}
+			log.Printf("%d %s %s user=%s ip=%s %v", code, r.Method, r.URL.RequestURI(), *user, auth.ClientIP(r), time.Since(start).Round(time.Millisecond))
+		}()
+		next.ServeHTTP(rec, r.WithContext(context.WithValue(r.Context(), userKey{}, user)))
 	})
 }

@@ -1,25 +1,32 @@
 // Command homeservermanager is the HomeServerManager server.
+//
+// `serve` runs the front: it serves the web page and the sign-in, checks Linux user names and passwords with PAM,
+// and passes each signed-in user's API calls to a `worker` process that runs as that user. Run as root it serves
+// every user named in -users; run as a normal user it serves only that user (for development).
 package main
 
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"os/user"
 	"path/filepath"
+	"slices"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/DaraSamii/HomeServerManager/internal/auth"
-	"github.com/DaraSamii/HomeServerManager/internal/files"
-	"github.com/DaraSamii/HomeServerManager/internal/metrics"
+	"github.com/DaraSamii/HomeServerManager/internal/pam"
 	"github.com/DaraSamii/HomeServerManager/internal/server"
-	"github.com/DaraSamii/HomeServerManager/internal/term"
 	"github.com/DaraSamii/HomeServerManager/web"
 )
 
@@ -27,48 +34,69 @@ var version = "dev"
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: homeservermanager version | passwd | serve [-addr 127.0.0.1:8787]")
+		fmt.Fprintln(os.Stderr, "usage: homeservermanager version | serve [flags] (see serve -h)")
 		os.Exit(2)
 	}
+	var err error
 	switch os.Args[1] {
 	case "version":
 		fmt.Println(version)
 	case "serve":
-		fs := flag.NewFlagSet("serve", flag.ExitOnError)
-		addr := fs.String("addr", "127.0.0.1:8787", "listen address; any address but loopback is served over HTTPS")
-		fs.Parse(os.Args[2:])
-		if err := serve(*addr); err != nil {
-			log.Fatal(err)
-		}
-	case "passwd":
-		dir, err := configDir()
-		if err == nil {
-			err = passwd(filepath.Join(dir, "password"))
-		}
-		if err != nil {
-			log.Fatal(err)
-		}
+		err = serveCmd(os.Args[2:])
+	case "worker": // started by serve, never by hand
+		err = runWorker()
 	default:
 		fmt.Fprintln(os.Stderr, "unknown command", os.Args[1])
 		os.Exit(2)
 	}
+	if err != nil {
+		log.Fatal(err)
+	}
 }
 
-// configDir is where the password, certificate and wallpaper live: ~/.config/homeservermanager for the user running it.
-func configDir() (string, error) {
-	cfg, err := os.UserConfigDir()
-	return filepath.Join(cfg, "homeservermanager"), err
-}
-
-func serve(addr string) error {
-	dir, err := configDir()
+func serveCmd(args []string) error {
+	me, err := user.Current()
 	if err != nil {
 		return err
 	}
-	pwFile := filepath.Join(dir, "password")
-	if _, err := os.Stat(pwFile); err != nil {
-		return fmt.Errorf("no password set for this user: run `homeservermanager passwd` first (%w)", err)
+	stateDef := os.Getenv("STATE_DIRECTORY") // set by systemd's StateDirectory=
+	if stateDef == "" {
+		cfg, _ := os.UserConfigDir()
+		stateDef = filepath.Join(cfg, "homeservermanager")
 	}
+	logDef := ""
+	if d := os.Getenv("LOGS_DIRECTORY"); d != "" { // set by systemd's LogsDirectory=
+		logDef = filepath.Join(d, "homeservermanager.log")
+	}
+	fs := flag.NewFlagSet("serve", flag.ExitOnError)
+	addr := fs.String("addr", "127.0.0.1:8787", "listen address; any address but loopback is served over HTTPS")
+	users := fs.String("users", me.Username, "comma-separated Linux users who may sign in")
+	service := fs.String("pam-service", "homeservermanager", "PAM service (a file in /etc/pam.d) that checks passwords")
+	state := fs.String("state", stateDef, "folder for the TLS certificate and key")
+	logFile := fs.String("log", logDef, "also append the log to this file")
+	fs.Parse(args)
+
+	if *logFile != "" {
+		f, err := os.OpenFile(*logFile, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o640)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		log.SetOutput(io.MultiWriter(os.Stderr, f))
+	}
+	names := strings.Split(*users, ",")
+	root := os.Geteuid() == 0
+	if !root && (len(names) != 1 || names[0] != me.Username) {
+		return fmt.Errorf("only root can serve other users; run as root or use -users %s", me.Username)
+	}
+	accts, err := loadAccounts(names)
+	if err != nil {
+		return err
+	}
+	return serve(*addr, *service, *state, root, accts)
+}
+
+func serve(addr, service, state string, root bool, accts map[string]account) error {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		return err
@@ -76,53 +104,64 @@ func serve(addr string) error {
 	ip := net.ParseIP(host)
 	loopback := host == "localhost" || (ip != nil && ip.IsLoopback())
 
+	sockDir := os.Getenv("RUNTIME_DIRECTORY") // systemd's RuntimeDirectory=, mode 0700
+	if sockDir == "" {
+		if sockDir, err = os.MkdirTemp("", "homeservermanager-"); err != nil {
+			return err
+		}
+		defer os.RemoveAll(sockDir)
+	}
+	ws := &workers{dir: sockDir, accts: accts, setCreds: root, run: map[string]*worker{}}
+	allowed := make([]string, 0, len(accts))
+	for n := range accts {
+		allowed = append(allowed, n)
+	}
+	slices.Sort(allowed)
+	check := func(name, password, ip string) error {
+		if _, ok := accts[name]; !ok {
+			time.Sleep(2 * time.Second) // about as long as PAM's fail delay, so the reply time does not tell who is allowed
+			return errors.New("not in -users")
+		}
+		return pam.Check(service, name, password, ip)
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM) // systemd stops with SIGTERM
 	defer stop()
-
-	procs := metrics.NewProcs("/proc", os.Getuid())
-	go procs.Run(ctx, 2*time.Second)
-	dash := metrics.NewCollector("/proc", "/sys", "/etc")
-	go dash.Run(ctx, 2*time.Second)
-
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return err
-	}
-	fm, err := files.Open(home)
-	if err != nil {
-		return err
-	}
-	terms := term.NewManager(os.Getenv("SHELL"))
-
 	srv := &http.Server{
 		Addr:              addr,
 		ReadHeaderTimeout: 5 * time.Second,
-		Handler: server.New(server.Deps{Procs: procs, Sys: metrics.NewSysReader("/proc"), UID: os.Getuid(), UI: web.Static(),
-			PasswordFile: pwFile, Sessions: auth.NewSessions(7 * 24 * time.Hour), Cookie: "hsm_" + port,
-			Dash: dash, Files: fm, Term: terms, ConfigDir: dir, Hosts: hostNames()}),
+		Handler: server.New(server.Front{UI: web.Static(), Sessions: auth.NewSessions(7 * 24 * time.Hour),
+			Cookie: "hsm_" + port, Hosts: hostNames(), Check: check, Backend: ws.get}),
 	}
+	stopped := make(chan struct{})
 	go func() {
+		defer close(stopped)
 		<-ctx.Done()
-		terms.CloseAll() // ends the terminal streams, which Shutdown would otherwise wait on
+		ws.stopAll() // workers close their terminals, which ends the streams Shutdown would otherwise wait on
 		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		srv.Shutdown(c)
+		if err := srv.Shutdown(c); err != nil {
+			log.Printf("shutdown: %v", err)
+		}
 	}()
+	log.Printf("homeservermanager %s: users %s may sign in (PAM service %q)", version, strings.Join(allowed, ","), service)
 	if loopback { // plain HTTP: the traffic never leaves this machine
-		log.Printf("serving %s as uid %d on http://%s", home, os.Getuid(), addr)
+		log.Printf("serving http://%s", addr)
 		err = srv.ListenAndServe()
 	} else {
-		cert, fp, cerr := selfSigned(dir) // a new name: `:=` on err would shadow the one returned below
+		cert, fp, cerr := selfSigned(state) // a new name: `:=` on err would shadow the one returned below
 		if cerr != nil {
 			return cerr
 		}
 		srv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
-		log.Printf("serving %s as uid %d on https://%s", home, os.Getuid(), addr)
+		log.Printf("serving https://%s", addr)
 		log.Printf("certificate SHA-256 fingerprint (compare it with the browser's before you accept the warning): %s", fp)
 		err = srv.ListenAndServeTLS("", "")
 	}
 	if err != http.ErrServerClosed {
 		return err
 	}
+	<-stopped // ListenAndServe returns as soon as Shutdown starts; wait for the open requests to finish
+	log.Print("stopped")
 	return nil
 }

@@ -2,29 +2,45 @@ package server
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
 
 	"github.com/DaraSamii/HomeServerManager/internal/auth"
-	"github.com/DaraSamii/HomeServerManager/internal/metrics"
 )
 
 func TestLogin(t *testing.T) {
-	pw := filepath.Join(t.TempDir(), "password")
-	if err := auth.SetPassword(pw, "right password"); err != nil {
-		t.Fatal(err)
-	}
-	srv := httptest.NewServer(New(Deps{Procs: metrics.NewProcs("/proc", os.Getuid()), Sys: metrics.NewSysReader("/proc"),
-		UI: fstest.MapFS{"index.html": {Data: []byte("hi")}}, PasswordFile: pw, Sessions: auth.NewSessions(time.Hour), Cookie: "hsm_1"}))
+	var asked []string // users whose backend was requested
+	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Cookie") != "" {
+			t.Error("session cookie forwarded to the backend")
+		}
+		w.Write([]byte("api " + r.URL.Path))
+	})
+	srv := httptest.NewServer(New(Front{UI: fstest.MapFS{"index.html": {Data: []byte("hi")}}, Sessions: auth.NewSessions(time.Hour), Cookie: "hsm_1",
+		Check: func(user, pw, ip string) error {
+			if user == "alice" && pw == "right password" && ip == "127.0.0.1" {
+				return nil
+			}
+			return errors.New("refused")
+		},
+		Backend: func(user string) (http.Handler, error) {
+			asked = append(asked, user)
+			if user == "broken" {
+				return nil, errors.New("no worker")
+			}
+			return api, nil
+		}}))
 	defer srv.Close()
 	send := func(path, body string, c *http.Cookie) *http.Response {
 		req, _ := http.NewRequest("POST", srv.URL+path, strings.NewReader(body))
@@ -39,11 +55,15 @@ func TestLogin(t *testing.T) {
 		}
 		return res
 	}
-	getWith := func(c *http.Cookie) int {
+	getWith := func(c *http.Cookie) (int, string) {
 		req, _ := http.NewRequest("GET", srv.URL+"/api/processes", nil)
 		req.AddCookie(c)
-		res, _ := http.DefaultClient.Do(req)
-		return res.StatusCode
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(res.Body)
+		return res.StatusCode, string(b)
 	}
 
 	for path, want := range map[string]int{"/api/processes": 401, "/api/health": 200, "/": 200} {
@@ -51,38 +71,69 @@ func TestLogin(t *testing.T) {
 			t.Errorf("GET %s without cookie: %d want %d", path, res.StatusCode, want)
 		}
 	}
-	if res := send("/api/login", `{"password":"wrong"}`, nil); res.StatusCode != 401 || len(res.Cookies()) != 0 {
-		t.Errorf("wrong password: %d %v", res.StatusCode, res.Cookies())
+	for _, body := range []string{`{"user":"alice","password":"wrong"}`, `{"user":"bob","password":"right password"}`} {
+		res := send("/api/login", body, nil)
+		b, _ := io.ReadAll(res.Body)
+		if res.StatusCode != 401 || len(res.Cookies()) != 0 || !strings.Contains(string(b), "wrong user name or password") {
+			t.Errorf("%s: %d %v %s", body, res.StatusCode, res.Cookies(), b)
+		}
 	}
-	res := send("/api/login", `{"password":"right password"}`, nil)
+	res := send("/api/login", `{"user":"alice","password":"right password"}`, nil)
 	c := res.Cookies()
 	if res.StatusCode != 200 || len(c) != 1 || c[0].Name != "hsm_1" || !c[0].HttpOnly || c[0].SameSite != http.SameSiteStrictMode || c[0].Secure {
 		t.Fatalf("login: %d %+v", res.StatusCode, c)
 	}
-	if got := getWith(c[0]); got != 200 {
-		t.Errorf("with session: %d", got)
+	if code, body := getWith(c[0]); code != 200 || body != "api /api/processes" || len(asked) != 1 || asked[0] != "alice" {
+		t.Errorf("with session: %d %q, backends %v", code, body, asked)
 	}
-	if got := getWith(&http.Cookie{Name: "hsm_1", Value: "made-up"}); got != 401 {
-		t.Errorf("made-up session: %d", got)
+	if code, _ := getWith(&http.Cookie{Name: "hsm_1", Value: "made-up"}); code != 401 {
+		t.Errorf("made-up session: %d", code)
 	}
 	send("/api/logout", "{}", c[0])
-	if got := getWith(c[0]); got != 401 {
-		t.Errorf("after logout: %d", got)
+	if code, _ := getWith(c[0]); code != 401 {
+		t.Errorf("after logout: %d", code)
 	}
 
-	for range 4 { // with the first one, 5 wrong passwords from this address
-		send("/api/login", `{"password":"wrong"}`, nil)
+	for range 3 { // with the 2 above, 5 wrong passwords from this address
+		send("/api/login", `{"user":"alice","password":"wrong"}`, nil)
 	}
-	if res := send("/api/login", `{"password":"right password"}`, nil); res.StatusCode != 429 {
+	if res := send("/api/login", `{"user":"alice","password":"right password"}`, nil); res.StatusCode != 429 {
 		t.Errorf("after 5 failures: %d want 429", res.StatusCode)
 	}
+}
 
-	nopw, _ := newTest(t) // its password file was never written
-	req, _ := http.NewRequest("POST", nopw.URL+"/api/login", strings.NewReader(`{"password":"x"}`))
-	req.Header.Set("Origin", nopw.URL)
-	req.Header.Set("Content-Type", "application/json")
-	if res, _ := http.DefaultClient.Do(req); res.StatusCode != 500 {
-		t.Errorf("no password file: %d want 500", res.StatusCode)
+// TestBackendError checks that a worker that cannot start gives 502, not a crash or a silent 200.
+func TestBackendError(t *testing.T) {
+	ss := auth.NewSessions(time.Hour)
+	srv := httptest.NewServer(New(Front{UI: fstest.MapFS{}, Sessions: ss, Cookie: "c",
+		Check:   func(string, string, string) error { return nil },
+		Backend: func(string) (http.Handler, error) { return nil, errors.New("no worker") }}))
+	defer srv.Close()
+	req, _ := http.NewRequest("GET", srv.URL+"/api/files", nil)
+	req.AddCookie(&http.Cookie{Name: "c", Value: ss.New("broken")})
+	if res, _ := http.DefaultClient.Do(req); res.StatusCode != 502 {
+		t.Errorf("got %d want 502", res.StatusCode)
+	}
+}
+
+// TestLogAbort checks that a request the proxy aborts (a terminal stream the browser dropped) is still logged.
+func TestLogAbort(t *testing.T) {
+	var buf bytes.Buffer
+	log.SetOutput(&buf)
+	defer log.SetOutput(os.Stderr)
+	ss := auth.NewSessions(time.Hour)
+	srv := httptest.NewServer(New(Front{UI: fstest.MapFS{}, Sessions: ss, Cookie: "c",
+		Check: func(string, string, string) error { return nil },
+		Backend: func(string) (http.Handler, error) {
+			return http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }), nil
+		}}))
+	defer srv.Close()
+	req, _ := http.NewRequest("GET", srv.URL+"/api/term/x/stream", nil)
+	req.AddCookie(&http.Cookie{Name: "c", Value: ss.New("alice")})
+	http.DefaultClient.Do(req) // the server drops the connection: an error is expected
+	srv.Close()                // waits for the handler, so the log line is written
+	if !strings.Contains(buf.String(), "GET /api/term/x/stream user=alice") {
+		t.Errorf("aborted request not logged: %q", buf.String())
 	}
 }
 
