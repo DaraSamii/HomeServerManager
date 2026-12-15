@@ -36,7 +36,17 @@ func (s *SysReader) Read(procs int) Summary {
 	sum := Summary{Procs: procs, Cores: runtime.NumCPU()}
 
 	if b, err := os.ReadFile(filepath.Join(s.root, "stat")); err == nil {
-		line, _, _ := strings.Cut(string(b), "\n")
+		line, rest, _ := strings.Cut(string(b), "\n")
+		// Count cpuN lines: runtime.NumCPU only sees the CPUs this process may run on.
+		n := 0
+		for _, l := range strings.Split(rest, "\n") {
+			if strings.HasPrefix(l, "cpu") {
+				n++
+			}
+		}
+		if n > 0 {
+			sum.Cores = n
+		}
 		f := strings.Fields(line)
 		if len(f) > 5 && f[0] == "cpu" {
 			var tot, idle uint64
