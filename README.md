@@ -1,8 +1,14 @@
 # HomeServerManager
 
-A planned web UI for a Debian/Ubuntu home server: a glass-style dashboard, a file manager, a browser terminal, an app manager and settings. Two people, Dara and Parsa, sign in with their own Linux accounts on the local network and see only their own files.
+A planned web UI for a Debian/Ubuntu home server: a glass-style dashboard, a file manager, a process monitor, a browser terminal and settings. Two people, Dara and Parsa, sign in with their own Linux accounts on the local network and see only their own files.
 
-## Status: plan and mockups only. There is no code yet.
+## Status: plan, mockups, and one working tab (Processes)
+
+The Processes tab is real code: a Go server reads `/proc` every 2 s and a plain HTML/JS page shows the table (search, tree view, sortable columns, Terminate/Kill/Stop/Continue/Hang Up/Interrupt, nice). **There is no login yet, so the server refuses to listen on anything but loopback.** It only controls processes of the Linux user that runs it. The KDE System Monitor feature list was written from memory. Tested: Go unit tests (`make test`) and a manual run in Chrome on Fedora; not tested on Debian/Ubuntu or arm64.
+
+```
+make run        # serves http://127.0.0.1:8787/#proc
+```
 
 - [`PLAN.md`](PLAN.md): goals, architecture, security model, milestones, open questions.
 - [`docs/mockups/`](docs/mockups): a static HTML mockup (`index.html`) and screenshots. All numbers in it are made up.

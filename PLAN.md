@@ -14,6 +14,7 @@ The main risk is security: the app gives a shell and file access over HTTP. Whoe
 - **Feature scope: everything CasaOS offers** (section 1b has the feature map, built from CasaOS's own README and API files). Delivered in milestones; v0.1 is still M0-M5, storage and notifications follow in M7-M8.
 - **Apps tab dropped** (Dara, 2026-12-14: "not necessary"). No Docker app manager, no app store; milestone M6 is removed and the apps rows of section 1b are marked dropped. Navigation is Dashboard, Files, Terminal, Settings.
 - Dashboard: the plain-text status block is replaced by separate visual cards (System, Temperature, Battery, Network, Storage, Processes and services); no min/max/avg text; temperature is a compact tile.
+- **Processes tab added** (Dara, 2026-12-14: "make tab of processes with most of the vital options of KDE System Monitor"). Fifth tab, built first as live code (branch `feat/processes-tab`). KDE System Monitor's features are listed from memory and not checked against the program.
 - Files (Dolphin-style): Open Terminal Here, show-hidden toggle, Create New menu, search, view modes, sort, details panel, right-click menus for background and items.
 - Dashboard: donut (pie) charts for CPU and RAM that split user and system shares; status panel with icons; history line charts; appearance sliders (opacity, darkness, blur).
 - Still open: Q2, Q4, Q5, Q8-Q11 (server hardware, port, logging, design refs, public IP, file roots). New: Linux usernames of Dara and Parsa, and which of them is admin (Q13, Q14).
@@ -48,6 +49,7 @@ No part of this plan claims to follow a standard or specification. Where the cod
 - Dashboard **donut charts** for CPU (user / system / iowait / idle) and RAM (used by programs / cache and buffers / free, with swap beside it), each with the percentage in the centre.
 - Dashboard **cards instead of one text block** (Dara: the single status panel was hard to read): System (clock, host, OS, kernel, uptime, boot time), Temperature (compact tile with one mini bar per sensor), Battery (battery icon, AC/power), Network (down/up sparklines, internet latency pill, interface and public IP), Storage (bar per mount with icons, disk IO chips), Processes and services (counts as chips, top processes with bars), each with icons. Optional later: a "copy as text" button.
 - Dashboard **history line charts** for CPU, RAM and swap, and temperature (one line per sensor), plus disk IO and network, with range picker and hover readout. No min/max/avg text (Dara, 2026-12-14).
+- **Processes tab** (KDE System Monitor style, from memory): live table refreshed every 2 s with name, user, PID, CPU % (100 = one core), memory (RSS), shared memory, disk read/write per second, status, threads, nice, start time, command; search; "My processes / All" filter; tree view; choose columns; sort by header; pause; summary chips (CPU, memory, load, process count); actions Terminate, Kill (two clicks), Stop, Continue, Hang Up, Interrupt and set nice, on the user's own processes only. Not built: per-process network, GPU, history graphs per process, open-files list, ionice, CPU affinity.
 - File manager (Dolphin-style; Dolphin features are written from memory, not checked against Dolphin): browse, breadcrumb, back/forward/up/refresh, places and devices sidebar, optional details panel (size, modified, owner, permissions), view modes (icons, compact, details), sort, **show hidden files toggle** (dotfiles dimmed), **search box**, **Create New menu** (folder, text file, HTML file, link, shell script), **Open Terminal Here** (toolbar and context menu; opens a terminal tab in the current folder, `POST /api/term/sessions {cwd}`), rename, move/copy, paste, delete to trash, restore, compress (zip, tar.gz), copy path, upload, download (folders as .zip), multi-select, drag and drop, image and text preview, properties. **Right-click menus**: background (Create New, Paste, Open Terminal Here, Show Hidden Files, Sort By, View Mode, Add to Places, Properties) and item (Open, Open Terminal Here for folders, Cut, Copy, Rename, Move to Trash, Compress, Copy Path, Download, Properties). No "Open With": the server has no desktop apps. Works as the signed-in user.
 - Terminal: real PTY over WebSocket as the signed-in user, several tabs, resize, sessions survive a page reload for a set time.
 - Settings: password hint (changed with `passwd`, not in the app), TOTP, wallpaper upload and pick, **appearance sliders**: panel opacity (0-100 %), panel darkness, blur strength, wallpaper dimming, wallpaper blur, accent colour, corner radius, font size, with live preview and reset; widget layout, bind address/port/TLS, admin-only server settings, about page.
@@ -186,7 +188,8 @@ Dashboard
 - `GET /api/metrics/history?series=cpu,mem,...` (ring buffer contents)
 - `WS  /api/ws/metrics` (server pushes a snapshot every 2 s; client can send `{"subscribe":[...]}` to cut payload on phones)
 - `GET /api/services` (systemd unit list)
-- `GET /api/processes?sort=cpu&limit=10`
+- `GET /api/processes` -> `{summary, procs, uid}` (built; the server sorts nothing, the UI sorts and filters)
+- `POST /api/processes/{pid}/signal` {signal: TERM|KILL|STOP|CONT|HUP|INT} and `POST /api/processes/{pid}/nice` {nice: -20..19} (built; refuse pid <= 1, the server itself and other users' processes)
 
 Files (run by the signed-in user's worker; `root` is `home` or a shared-folder id, `path` is relative to it)
 - `GET  /api/files/roots`
@@ -540,6 +543,8 @@ Sizes: S = about 1 session, M = 2-3 sessions, L = 4+ sessions (Claude working se
 **M0: skeleton (S)**
 Repo, `go.mod`, Makefile, Svelte+Vite hello page embedded in the binary, `version` and `serve` subcommands, unit file, CI green on both arches, LICENSE, README stub, CLAUDE.md.
 Done when: `make build-all` produces two binaries; amd64 one serves the page on 127.0.0.1:8787; CI passes.
+
+**M0 status (2026-12-14):** partly done on `feat/processes-tab`. Deviations from the text above: the embedded UI is plain HTML/CSS/JS in `web/static` (Svelte is decided at M2); no unit file, CI or `make build-all` yet; the server refuses any non-loopback listen address because there is no login until M1; processes are read by the server's own Linux user, not per-user workers, so "All processes" lists everyone (names, PIDs, CPU, memory) but command lines and actions are limited to the server's user. Real per-user isolation arrives with the M1 broker.
 
 **M1: login, broker, security base (L)**
 Config JSON, allowlist, `netguard`, broker with PAM and worker start, web-to-broker socket, login page, sessions, CSRF, Origin checks, rate limit, audit log, security headers, bind/TLS rules with self-signed cert, route-table test, two-user isolation test in a container. Check the M1 rows of the top table, and try the PAM binding and cgo build first (Q16), before writing the rest.

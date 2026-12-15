@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HomeServerManager</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+  <header class="bar glass">
+    <div class="logo">HomeServerManager</div>
+    <nav class="tabs" id="tabs">
+      <a href="#dash">Dashboard</a><a href="#proc" class="on">Processes</a><a href="#files">Files</a><a href="#term">Terminal</a><a href="#set">Settings</a>
+    </nav>
+  </header>
+
+  <main class="glass" id="proc">
+    <div class="chips" id="chips"></div>
+    <div class="tools">
+      <input id="q" type="search" placeholder="Search name, user, pid, command" autocomplete="off">
+      <select id="scope"><option value="own">My processes</option><option value="all">All processes</option></select>
+      <label><input type="checkbox" id="tree"> Tree</label>
+      <span class="menuwrap"><button id="colbtn">Columns ▾</button><div id="colmenu" class="pop" hidden></div></span>
+      <button id="pause">Pause</button>
+      <span class="count" id="count"></span>
+    </div>
+    <div class="tablewrap"><table id="tbl"><thead></thead><tbody></tbody></table></div>
+    <div class="details" id="details"></div>
+  </main>
+
+  <main class="glass soon" id="soon" hidden>
+    <p>This tab is not built yet. See <code>docs/mockups</code> in the repository for the design.</p>
+  </main>
+</div>
+<div id="rowmenu" class="pop" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
