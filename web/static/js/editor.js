@@ -1,7 +1,8 @@
 // Text editor: a dialog over the Files tab. The file is read as strict UTF-8 and saved whole through PUT /api/files/save,
 // which refuses the save if the file changed on disk after it was loaded. File text only reaches the page through
 // textarea.value, textContent or esc().
-import {$, esc, api, icon, bytes, ask, fail, toast, fileURL, clamp} from './core.js';
+import {$, api, icon, bytes, ask, fail, toast, fileURL, clamp} from './core.js';
+import {lang, tokens, html} from './syntax.js';
 
 export const MAX = 4 << 20; // the server's maxEdit
 const pref = Object.assign({wrap: false, size: 13}, JSON.parse(localStorage.getItem('hsm.editor') || '{}'));
@@ -55,6 +56,7 @@ export async function edit(e, saved) {
 
   // ---------- view ----------
   let lines = 0;
+  const fam = lang(e.name);
   const dirty = () => ta.value !== base;
   const look = () => {
     d.classList.toggle('wrap', pref.wrap); ta.wrap = pref.wrap ? 'soft' : 'off';
@@ -73,11 +75,19 @@ export async function edit(e, saved) {
     const sel = Math.abs(ta.selectionEnd - ta.selectionStart);
     $('.ed-pos', d).textContent = `Ln ${ln.length}, Col ${ln.at(-1).length + 1}${sel ? ` · ${sel} selected` : ''}`;
   };
+  // paint redraws the layer behind the textarea: syntax colors (the textarea text is then transparent) and find marks.
+  const paint = () => {
+    const v = ta.value, toks = fam ? tokens(v, fam) : null, q = fq.value.length;
+    d.classList.toggle('syn', !!toks);
+    const marks = fb.hidden ? [] : hits.map((i, k) => [i, i + q, k === hi ? 'cur' : '']);
+    hl.innerHTML = toks || marks.length ? html(v, toks, marks) + '\n ' : '';
+  };
   const changed = () => {
     $('.ed-dot', d).hidden = !dirty();
     $('.ed-len', d).textContent = `${ta.value.split('\n').length.toLocaleString()} lines`;
     gutter(); caret();
-    if (!fb.hidden) { clearTimeout(hlTimer); hlTimer = setTimeout(() => find(0, false), 150); }
+    if (!fb.hidden) { hits = []; clearTimeout(hlTimer); hlTimer = setTimeout(() => find(0, false), 150); } // old marks would sit on moved text
+    paint();
   };
 
   // ---------- find and replace ----------
@@ -97,9 +107,7 @@ export async function edit(e, saved) {
       if (hi < 0) hi = dir > 0 ? 0 : hits.length - 1; // wrap around
       if (dir === 0) hi = Math.max(0, hits.findIndex(i => i >= ta.selectionStart));
     } else hi = Math.min(Math.max(hi, 0), hits.length - 1);
-    let html = '', at = 0;
-    hits.forEach((i, k) => { html += esc(v.slice(at, i)) + `<mark${k === hi ? ' class="cur"' : ''}>${esc(v.slice(i, i + q.length))}</mark>`; at = i + q.length; });
-    hl.innerHTML = html + esc(v.slice(at)) + '\n ';
+    paint();
     $('.ed-cnt', fb).textContent = q ? hits.length ? `${hi + 1} of ${hits.length}${hits.length === 10000 ? '+' : ''}` : 'No matches' : '';
     fq.classList.toggle('bad', !!q && !hits.length);
     if (move && hi >= 0) {
@@ -115,7 +123,7 @@ export async function edit(e, saved) {
     (rep && fq.value ? fr : fq).focus(); (rep && fq.value ? fr : fq).select();
     find(0);
   };
-  const closeFind = () => { fb.hidden = true; hl.textContent = ''; hits = []; fit(); ta.focus(); };
+  const closeFind = () => { fb.hidden = true; hits = []; paint(); fit(); ta.focus(); };
 
   // put replaces start..end with str as one undoable edit: execCommand keeps the textarea's undo history, setRangeText does not.
   const put = (s, end, str) => {

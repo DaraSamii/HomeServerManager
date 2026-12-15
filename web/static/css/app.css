@@ -354,6 +354,9 @@ td.heat{background:linear-gradient(to left,color-mix(in srgb,var(--accent) calc(
 .ed.wrap .ed-hl{white-space:pre-wrap;overflow-wrap:anywhere}
 .ed-hl mark{color:transparent;border-radius:2px;background:color-mix(in srgb,#ffd60a 35%,transparent)}
 .ed-hl mark.cur{background:color-mix(in srgb,#ff9f0a 70%,transparent)}
+.ed.syn .ed-hl,.ed.syn .ed-hl mark{color:var(--text)}.ed.syn textarea{color:transparent}
+.ed.syn textarea::selection{color:transparent;background:color-mix(in srgb,var(--accent) 30%,transparent)}
+.tk-k{color:var(--s7)}.tk-s{color:var(--s6)}.tk-n{color:var(--s2)}.tk-c{color:var(--text-3)}.tk-p{color:var(--s1)}
 .ed textarea{position:relative;display:block;width:100%;height:100%;resize:none;border:0;outline:none;background:transparent;color:var(--text);white-space:pre;overflow:auto;caret-color:var(--accent)}
 .ed.wrap textarea{white-space:pre-wrap;overflow-wrap:anywhere}
 .ed-s{display:flex;gap:18px;padding:5px 14px;font:11px/1.4 var(--mono);color:var(--text-3);border-top:1px solid var(--line)}

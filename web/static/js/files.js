@@ -2,6 +2,7 @@
 // Names come from the disk, so they only reach the page through esc() or textContent, and rows carry indices, never names.
 import {$, $$, esc, api, icon, bytes, date, menu, ask, fail, toast, emit, on, S, set, fileURL, clamp} from './core.js';
 import {edit} from './editor.js';
+import {lang, tokens, html} from './syntax.js';
 
 const EXT = {
   image: 'png jpg jpeg gif webp avif svg bmp ico heic tif tiff', video: 'mp4 webm mkv mov avi m4v', music: 'mp3 ogg wav flac m4a opus aac',
@@ -373,7 +374,8 @@ async function quickLook(e = items[cur]) {
   } else {
     const pre = document.createElement('pre'); pre.textContent = 'Loading…'; b.append(pre);
     fetch(url + '&text=1', {headers: {Range: 'bytes=0-262143'}}).then(r => r.ok ? r.text() : Promise.reject(new Error(r.statusText))).then(t => {
-      pre.textContent = t.includes('\0') ? 'This looks like a binary file; there is no preview.' : t + (e.size > 262144 ? '\n\n… (showing the first 256 KiB)' : '');
+      if (t.includes('\0')) return void (pre.textContent = 'This looks like a binary file; there is no preview.');
+      pre.innerHTML = html(t, lang(e.name) ? tokens(t, lang(e.name)) : null) + (e.size > 262144 ? '\n\n… (showing the first 256 KiB)' : '');
     }).catch(err => { pre.textContent = 'No preview: ' + err.message; });
   }
   document.body.append(d);
