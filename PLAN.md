@@ -21,6 +21,17 @@ The main risk is security: the app gives a shell and file access over HTTP. Whoe
 
 (Earlier decisions "run as Dara's login user" and "several app users, one Linux user" are replaced by the PAM model in section 3.)
 
+## M1 login: what was built instead of PAM (2026-12-15, issue #7)
+
+The PAM broker of sections 2, 3 and 5 was not built. Where those sections disagree with this one, this one holds.
+
+- **One instance per Linux user.** Each user runs `./install.sh` in their own account. It builds the binary into `~/.local/bin`, installs a systemd **user** service (`homeservermanager.service`, lingering on) on that user's own port (8787 or the next free one), and needs no root except to open the firewall port. There is no root broker and no worker spawning; the server already runs with exactly that user's access.
+- **App password, not the Linux password.** `homeservermanager passwd` stores a PBKDF2-SHA256 hash (600,000 iterations) in `~/.config/homeservermanager/password` (mode 0600). Reasons: no cgo or libpam headers, and a web brute-force attempt cannot lock the real Linux account through faillock.
+- **Sessions:** random token in cookie `hsm_<port>` (HttpOnly, Secure on HTTPS, SameSite=Strict), 7 days, kept in memory (a restart signs everyone out). Login is rate limited per client IP.
+- **Network:** loopback gets plain HTTP for development; any other listen address gets a self-signed certificate (TLS 1.2+) made on first start for the machine's hostnames and addresses. Requests from outside loopback, private and link-local ranges are refused, and an unknown Host header gets 421 (DNS rebinding).
+- **Not done from section 3:** TOTP, CSRF token header (SameSite=Strict and the Host/Origin checks are the defence), audit log, admin role. Browsers do not separate cookies by port, so another HTTPS service on the same host is in the same cookie scope.
+- `install.sh` sits in the repo root, not `deploy/`; the `deploy/` units of section 5 do not exist.
+
 ## Unchecked facts in this plan
 
 These library and platform facts come from memory. Nobody has checked them for this plan. Each must be checked at the milestone that uses it, before code depends on it.
@@ -93,7 +104,7 @@ Dara asked for everything CasaOS does. Sources read on 2026-12-14: the README of
 | Users (UserService) | repo `CasaOS-UserService` | Linux accounts via PAM (section 3) | M1 |
 | Server name, port, proxy settings | routes `/server-info /port /proxy` | Settings | M5 |
 
-Licensing and naming: CasaOS is Apache-2.0 and this project is GPL-3.0. No CasaOS code or UI assets are copied. The README says plainly that the project is not affiliated with CasaOS or IceWhale and does not use their logo.
+Licensing and naming: CasaOS is Apache-2.0 and this project is GPL-3.0. No CasaOS code or UI assets are copied. The project does not use the CasaOS name, logo or assets in its UI.
 
 ---
 
