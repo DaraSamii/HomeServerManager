@@ -10,7 +10,7 @@ A planned web UI for a Debian/Ubuntu home server: a glass-style dashboard, a fil
 | Dashboard | Login |
 |---|---|
 | ![dashboard](docs/mockups/dash.png) | ![login](docs/mockups/login.png) |
-| ![files](docs/mockups/files.png) | ![apps](docs/mockups/apps.png) |
+| ![files](docs/mockups/files.png) | ![files with right-click menu](docs/mockups/files-menu.png) |
 
 ## What is not checked yet
 

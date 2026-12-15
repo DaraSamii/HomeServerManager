@@ -86,12 +86,31 @@ body.lg-on .app{display:none}body:not(.lg-on) #login{display:none}
 .inp{padding:11px 14px;border-radius:12px;background:rgba(0,0,0,.2);border:1px solid var(--line);color:var(--dim)}
 .btn.w100{text-align:center;padding:11px;font-size:15px;font-weight:500}
 .fine{font-size:11.5px;color:var(--dim);text-align:center}
-/* apps */
-#apps{grid-template-columns:repeat(6,1fr);grid-auto-rows:150px;gap:16px;align-content:start}
-.app1{padding:16px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
-.app1 .ai{width:56px;height:56px;border-radius:15px;display:grid;place-items:center;font-size:28px;box-shadow:0 6px 14px rgba(0,0,0,.3)}
-.app1 .sub{font-size:12px}.app1 .st{font-size:11px;padding:2px 9px;border-radius:99px;background:rgba(48,209,88,.3)}.app1 .st.off{background:rgba(255,255,255,.18)}
-.plus{border-style:dashed;justify-content:center}
+
+#dash{grid-template-rows:repeat(3,minmax(0,1fr))}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chips span{padding:3px 10px;border-radius:99px;background:rgba(0,0,0,.2);font-size:12px;color:#e8f0ff}.chips .okc{background:rgba(48,209,88,.3)}
+.clockbig{font-size:34px;font-weight:600;letter-spacing:-1px;font-variant-numeric:tabular-nums}
+.ir{display:flex;align-items:center;gap:10px;font-size:13px}.ir em{margin-left:auto;font-style:normal;color:var(--dim)}.i{width:26px;height:26px;border-radius:8px;background:rgba(255,255,255,.14);display:grid;place-items:center;font-size:14px;flex:none}
+.stack{display:grid;grid-template-rows:1fr 1fr;gap:16px;min-height:0}.stack .w{padding:12px 18px;gap:4px}
+.tmp{display:flex;align-items:center;gap:16px}.tmp .big{font-size:34px}.big small{font-size:16px;color:var(--dim);margin-left:2px}
+.tb{flex:1;display:flex;flex-direction:column;gap:4px}.tb>div{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--dim)}.tb span{width:34px}.tb .bar2{flex:1}.tb b{width:20px;color:#fff;font-weight:500;text-align:right}
+.batt{width:46px;height:22px;border:2px solid #fff;border-radius:6px;padding:2px;position:relative}.batt i{display:block;height:100%;background:var(--ok);border-radius:3px}.batt::after{content:"";position:absolute;right:-6px;top:5px;width:3px;height:8px;background:#fff;border-radius:0 2px 2px 0}
+.nr{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:500}.nr span{width:104px}svg.sk{flex:1;height:34px}
+.dr{display:flex;align-items:center;gap:10px}.dr>div{flex:1}.dr .sub{display:flex;justify-content:space-between;margin-bottom:3px}.dr em{font-style:normal;color:#fff}
+/* files */
+#files{grid-template-columns:210px 1fr 250px}
+.srch{width:220px;padding:6px 14px;border-radius:10px;background:rgba(0,0,0,.18);color:var(--dim);font-size:13px}
+.t2{padding:8px 16px}.t2 .sp{flex:1}
+.seg{display:inline-flex;background:rgba(0,0,0,.2);border-radius:10px;padding:2px}.seg i{font-style:normal;padding:4px 10px;border-radius:8px}.seg i.on{background:var(--glass2)}
+.tg2{display:inline-block;width:30px;height:17px;border-radius:99px;background:rgba(255,255,255,.28);vertical-align:-3px;margin-right:6px;position:relative}.tg2::after{content:"";position:absolute;left:2px;top:2px;width:13px;height:13px;border-radius:50%;background:#fff;transition:.15s}
+.showh #hidb .tg2{background:var(--ok)}.showh #hidb .tg2::after{left:15px}
+.hid{display:none!important}.showh .hid{display:flex!important;opacity:.5}
+.info{gap:10px}.info .kv{display:flex;justify-content:space-between;font-size:12.5px;padding:6px 0;border-top:1px solid rgba(255,255,255,.12)}.info .kv span{color:var(--dim)}.info .kv b{font-weight:500}
+.ic.big2{width:92px;height:72px;margin:10px auto 8px}
+.ctx{position:fixed;display:none;min-width:240px;padding:6px;border-radius:14px;background:rgba(48,42,92,.78);backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);border:1px solid var(--line);box-shadow:0 14px 40px rgba(0,0,0,.4);z-index:20;font-size:13px}
+.ctx.on{display:block}.ctx>div{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:8px;position:relative}.ctx>div:hover{background:var(--acc)}
+.ctx .k{margin-left:auto;padding-left:20px;color:rgba(255,255,255,.6);font-size:12px}.ctx hr{border:0;border-top:1px solid rgba(255,255,255,.16);margin:5px 4px}
+.ctx .sub2{display:none;position:absolute;left:100%;top:-7px;margin-left:6px;min-width:190px}.ctx>div:hover>.sub2,.ctx>div.open>.sub2{display:block}
 </style></head><body>
 <div id="login"><div class="card glass"><div style="text-align:center;font-size:30px">◐</div><h1>HomeServerManager</h1><div class="sub">Sign in with your server account</div>
  <div class="who"><div class="on"><div class="av">D</div>Dara</div><div><div class="av">P</div>Parsa</div></div>
@@ -99,75 +118,79 @@ body.lg-on .app{display:none}body:not(.lg-on) #login{display:none}
  <div class="fine">🔒 Local network only · each person sees only their own files</div></div></div>
 <div class="app">
  <div class="bar glass"><div class="logo">◐ HomeServerManager</div>
-  <nav class="tabs"><a href="#dash">Dashboard</a><a href="#files">Files</a><a href="#apps">Apps</a><a href="#term">Terminal</a><a href="#set">Settings</a></nav>
+  <nav class="tabs"><a href="#dash">Dashboard</a><a href="#files">Files</a><a href="#term">Terminal</a><a href="#set">Settings</a></nav>
   <div class="sp"></div><div class="pill"><span class="dot"></span>homeserver · up 42d 6h</div><div class="pill" id="clk">14:32</div><a class="pill" href="#login" style="text-decoration:none">👤 dara · Sign out</a></div>
 
  <section class="view" id="dash">
   <div class="w glass"><h3>CPU · who uses it</h3><div style="display:flex;gap:16px;align-items:center"><div class="donut" style="--g:conic-gradient(#30d158 0 21%,#ff9f0a 21% 32%,#ff453a 32% 34%,rgba(255,255,255,.16) 34% 100%)"><span>34%<small>busy</small></span></div>
    <div class="lg"><div><i style="background:#30d158"></i>user<b>21.0%</b></div><div><i style="background:#ff9f0a"></i>system<b>11.1%</b></div><div><i style="background:#ff453a"></i>iowait<b>2.0%</b></div><div><i style="background:rgba(255,255,255,.3)"></i>idle<b>65.9%</b></div></div></div>
-   <div class="sub">load 0.82 0.74 0.69 · 4 cores · 3.4 GHz</div></div>
+   <div class="chips"><span>⚙️ 4 cores</span><span>⚡ 3.4 GHz</span><span>📊 0.82 · 0.74 · 0.69</span></div></div>
   <div class="w glass"><h3>Memory · who uses it</h3><div style="display:flex;gap:16px;align-items:center"><div class="donut" style="--g:conic-gradient(#30d158 0 59%,#64b5ff 59% 84.6%,rgba(255,255,255,.16) 84.6% 100%)"><span>9.4<small>of 16 GB</small></span></div>
    <div class="lg"><div><i style="background:#30d158"></i>programs<b>9.4 GB</b></div><div><i style="background:#64b5ff"></i>cache<b>4.1 GB</b></div><div><i style="background:rgba(255,255,255,.3)"></i>free<b>2.5 GB</b></div></div></div>
    <div style="display:flex;gap:12px;align-items:center"><div class="donut sm" style="--g:conic-gradient(#bf5af2 0 7.5%,rgba(255,255,255,.16) 0)"><span>8%</span></div><div class="sub">Swap 0.3 / 4 GB used<br>(user 0.2 · system 0.1)</div></div></div>
-  <div class="w glass"><h3>Temperature</h3><div class="big">58 °C</div><div class="bar2" style="--p:58;--c:#ff9f0a"><i></i></div><div class="sub">CPU 58 · NVMe 41 · sda 36<br>fan 1480 rpm</div></div>
-  <div class="w glass"><h3>Battery · Power</h3><div class="big">87%</div><div class="bar2" style="--p:87;--c:#30d158"><i></i></div><div class="sub">AC connected · 11.2 W<br>3 h 40 m on battery</div></div>
-
-  <div class="w glass stat" style="grid-row:span 2"><h3>Status · live</h3>
-<pre class="txt"><b><span class="ic2">🖥</span>homeserver</b>  Debian 13 (trixie)
-<span class="ic2">🐧</span>kernel   6.12.5-amd64
-<span class="ic2">⏱</span>uptime   42d 6h 18m
-<span class="ic2">🕒</span>clock    <span id="clk2">14:32:07</span> (UTC-5)
-
-<b><span class="ic2">⚙️</span>CPU</b>      34.1%  (4 cores)
-<span class="ic2"> </span>user    21.0%   sys  11.1%
-<span class="ic2"> </span>iowait   2.0%   steal 0.0%
-<span class="ic2">📊</span>load    0.82 0.74 0.69
-<span class="ic2">🌡</span>temp    58 C    max 71 C
-<b><span class="ic2">🧠</span>MEMORY</b>   9.4 / 16.0 GB (59%)
-<span class="ic2"> </span>cached  4.1 GB  free 2.5 GB
-<span class="ic2">🔁</span>swap    0.3 / 4.0 GB (8%)
-<b><span class="ic2">💾</span>DISK</b>
-<span class="ic2"> </span>/          212/476 GB  45%
-<span class="ic2"> </span>/mnt/data  3.1/4.0 TB  78%
-<span class="ic2"> </span>/mnt/backup 0.9/2.0 TB 45%
-<span class="ic2">↕️</span>io  r 14 MB/s  w 3 MB/s
-<b><span class="ic2">🌐</span>NET</b>   eth0 192.168.1.20
-<span class="ic2">⬇️</span>down 12.4 MB/s  up 1.8 MB/s
-<span class="ic2">📡</span>internet ok  14 ms
-<span class="ic2">🏠</span>public  203.0.113.7
-<b><span class="ic2">📈</span>PROCS</b> 214 running 2
-<b><span class="ic2">🧩</span>UNITS</b> 61 active, 0 failed
-<b><span class="ic2">🔋</span>BATT</b>  87% AC</pre></div>
+  <div class="w glass"><h3>System</h3>
+   <div class="clockbig" id="clk2">14:32:07</div><div class="sub" style="margin-top:-6px">Monday 14 Dec · UTC−5</div>
+   <div class="ir"><span class="i">🖥</span>homeserver<em>Debian 13</em></div>
+   <div class="ir"><span class="i">🐧</span>kernel<em>6.12.5-amd64</em></div>
+   <div class="ir"><span class="i">⏱</span>uptime<em>42d 6h 18m</em></div>
+   <div class="ir"><span class="i">📅</span>booted<em>2 Nov 08:14</em></div></div>
+  <div class="stack">
+   <div class="w glass"><h3>Temperature</h3><div class="tmp"><div class="big">58<small>°C</small></div>
+    <div class="tb"><div><span>CPU</span><div class="bar2" style="--p:58;--c:#ff9f0a"><i></i></div><b>58</b></div><div><span>NVMe</span><div class="bar2" style="--p:41;--c:#30d158"><i></i></div><b>41</b></div><div><span>sda</span><div class="bar2" style="--p:36;--c:#30d158"><i></i></div><b>36</b></div></div></div></div>
+   <div class="w glass"><h3>Battery · Power</h3><div class="tmp"><div class="batt"><i style="width:87%"></i></div><div class="big" style="font-size:28px">87%</div><div class="sub">⚡ AC · 11.2 W</div></div></div>
+  </div>
 
   <div class="w glass span3"><h3>CPU · history <span class="rng"><i>5m</i><i class="on">1h</i><i>6h</i><i>24h</i></span></h3>
-   <div class="legend"><span><u style="background:#64b5ff"></u>total</span><span><u style="background:#30d158"></u>user</span><span><u style="background:#ff9f0a"></u>system</span><em>avg 31% · max 78% · min 6%</em></div>
+   <div class="legend"><span><u style="background:#64b5ff"></u>total</span><span><u style="background:#30d158"></u>user</span><span><u style="background:#ff9f0a"></u>system</span></div>
    <div class="chart" id="c1"></div></div>
+  <div class="w glass"><h3>Network</h3>
+   <div class="nr"><span class="g">⬇ 12.4 MB/s</span><svg class="sk" id="s1"></svg></div>
+   <div class="nr"><span class="b">⬆ 1.8 MB/s</span><svg class="sk" id="s2"></svg></div>
+   <div class="chips"><span class="okc">📡 internet ok · 14 ms</span></div>
+   <div class="ir"><span class="i">🏠</span>eth0<em>192.168.1.20</em></div>
+   <div class="ir"><span class="i">🌍</span>public<em>203.0.113.7</em></div></div>
+
   <div class="w glass"><h3>RAM · history <span class="rng"><i>5m</i><i class="on">1h</i><i>24h</i></span></h3>
    <div class="legend"><span><u style="background:#30d158"></u>used</span><span><u style="background:#bf5af2"></u>swap</span></div><div class="chart" id="c2"></div></div>
   <div class="w glass"><h3>Temperature · history <span class="rng"><i>5m</i><i class="on">1h</i><i>24h</i></span></h3>
    <div class="legend"><span><u style="background:#ff9f0a"></u>CPU</span><span><u style="background:#ff453a"></u>NVMe</span><span><u style="background:#64d2ff"></u>sda</span></div><div class="chart" id="c3"></div></div>
-  <div class="w glass"><h3>Storage &amp; Network</h3>
-   <div class="sub">/ · 212 / 476 GB</div><div class="bar2" style="--p:45"><i></i></div>
-   <div class="sub">/mnt/data · 3.1 / 4 TB</div><div class="bar2" style="--p:78;--c:#ff9f0a"><i></i></div>
-   <div class="sub">/mnt/backup · 0.9 / 2 TB</div><div class="bar2" style="--p:45;--c:#30d158"><i></i></div>
-   <div class="sub" style="margin-top:4px">↓ 12.4 MB/s · ↑ 1.8 MB/s · <span class="dot"></span>14 ms</div></div>
+  <div class="w glass"><h3>Storage</h3>
+   <div class="dr"><span class="i">💽</span><div><div class="sub">/ <em>212 / 476 GB</em></div><div class="bar2" style="--p:45"><i></i></div></div></div>
+   <div class="dr"><span class="i">🗄</span><div><div class="sub">/mnt/data <em>3.1 / 4 TB</em></div><div class="bar2" style="--p:78;--c:#ff9f0a"><i></i></div></div></div>
+   <div class="dr"><span class="i">📦</span><div><div class="sub">/mnt/backup <em>0.9 / 2 TB</em></div><div class="bar2" style="--p:45;--c:#30d158"><i></i></div></div></div>
+   <div class="chips"><span>↕ read 14 MB/s</span><span>write 3 MB/s</span></div></div>
+  <div class="w glass"><h3>Processes &amp; services</h3>
+   <div class="chips"><span>📈 214 procs</span><span>▶ 2 running</span><span class="okc">🧩 61 units active</span><span class="okc">0 failed</span></div>
+   <div class="sub" style="margin-top:2px">Top by CPU</div>
+   <div class="dr"><div style="flex:1"><div class="sub">jellyfin <em>14%</em></div><div class="bar2" style="--p:14"><i></i></div></div></div>
+   <div class="dr"><div style="flex:1"><div class="sub">qbittorrent <em>9%</em></div><div class="bar2" style="--p:9"><i></i></div></div></div>
+   <div class="dr"><div style="flex:1"><div class="sub">dockerd <em>4%</em></div><div class="bar2" style="--p:4"><i></i></div></div></div></div>
  </section>
 
  <section class="view" id="files">
   <div class="side glass"><h4>Places</h4><a class="on">⌂ Home</a><a>▤ Documents</a><a>▣ Pictures</a><a>⇩ Downloads</a><h4>Devices</h4><a>◉ / (root)</a><a>◉ /mnt/data</a><a>◉ /mnt/backup</a><h4>Other</h4><a>🗑 Trash</a></div>
-  <div class="main glass"><div class="tool"><span class="btn">‹</span><span class="btn">›</span><div class="crumb">/home/dara / Pictures / Holiday</div><span class="btn">New folder</span><span class="btn">Upload</span><span class="btn p">Download</span></div>
-   <div class="grid"><div class="it"><div class="ic"></div>2024</div><div class="it"><div class="ic"></div>2025</div><div class="it sel"><div class="ic img"></div>IMG_0412.jpg</div><div class="it"><div class="ic img"></div>IMG_0413.jpg</div><div class="it"><div class="ic f"></div>notes.txt</div><div class="it"><div class="ic f"></div>trip.pdf</div><div class="it"><div class="ic"></div>raw</div><div class="it"><div class="ic img"></div>sunset.png</div></div>
-   <div class="sp"></div><div class="status"><span>1 of 8 selected · 4.2 MB</span><span>Right click: rename · copy · move · delete (to trash) · permissions</span></div></div>
+  <div class="main glass">
+   <div class="tool"><span class="btn">‹</span><span class="btn">›</span><span class="btn">↑</span><span class="btn">⟳</span><div class="crumb">/home/dara / Pictures / Holiday</div><div class="srch">🔍 Search in this folder…</div></div>
+   <div class="tool t2"><span class="btn p" id="newb">＋ Create New ▾</span><span class="btn" id="termb">⌨ Open Terminal Here</span><span class="btn">⇪ Upload</span>
+    <span class="sp"></span><span class="seg"><i class="on">▦</i><i>▤</i><i>☰</i></span><span class="btn">Sort: Name ▾</span>
+    <span class="btn" id="hidb"><span class="tg2"></span> Show hidden files</span></div>
+   <div class="grid" id="grid">
+    <div class="it hid"><div class="ic"></div>.config</div><div class="it hid"><div class="ic"></div>.cache</div>
+    <div class="it"><div class="ic"></div>2024</div><div class="it"><div class="ic"></div>2025</div><div class="it sel"><div class="ic"></div>raw</div>
+    <div class="it hid"><div class="ic f"></div>.bashrc</div>
+    <div class="it"><div class="ic img"></div>IMG_0412.jpg</div><div class="it"><div class="ic img"></div>IMG_0413.jpg</div><div class="it"><div class="ic f"></div>notes.txt</div><div class="it"><div class="ic f"></div>trip.pdf</div><div class="it"><div class="ic img"></div>sunset.png</div></div>
+   <div class="sp"></div>
+   <div class="status"><span id="stl">1 of 11 items selected (folder)</span><span>zoom <input type="range" min="1" max="10" value="5" style="vertical-align:middle;width:90px;accent-color:#0a84ff"> · 38 GB free</span></div></div>
+  <div class="side glass info"><h4 style="margin-top:0">Details</h4><div class="ic big2"></div><b style="text-align:center;font-size:16px">raw</b><div class="sub" style="text-align:center">Folder · 14 items</div>
+   <div class="kv"><span>Size</span><b>2.8 GB</b></div><div class="kv"><span>Modified</span><b>12 Nov 2026, 18:02</b></div><div class="kv"><span>Owner</span><b>dara : dara</b></div><div class="kv"><span>Permissions</span><b>rwxr-xr-x</b></div><div class="kv"><span>Path</span><b>…/Holiday/raw</b></div></div>
+
+  <div class="ctx" id="ctxbg"><div>Create New<span class="k">▸</span>
+    <div class="ctx sub2"><div>📁 Folder…<span class="k">F10</span></div><div>📄 Text file…</div><div>🌐 HTML file…</div><div>🔗 Link to location…</div><div>⚙ Shell script…</div></div></div>
+   <hr><div>Paste<span class="k">Ctrl+V</span></div><div>⌨ Open Terminal Here</div><hr><div>✓ Show Hidden Files<span class="k">Ctrl+H</span></div><div>Sort By<span class="k">▸</span></div><div>View Mode<span class="k">▸</span></div><hr><div>Add to Places</div><div>Properties</div></div>
+  <div class="ctx" id="ctxit"><div>Open</div><div>⌨ Open Terminal Here</div><hr><div>Cut<span class="k">Ctrl+X</span></div><div>Copy<span class="k">Ctrl+C</span></div><div>Rename…<span class="k">F2</span></div><div>🗑 Move to Trash<span class="k">Del</span></div><hr>
+   <div>Compress<span class="k">▸</span><div class="ctx sub2"><div>as .zip</div><div>as .tar.gz</div></div></div><div>Copy Path</div><div>Download as .zip</div><hr><div>Properties<span class="k">Alt+Enter</span></div></div>
  </section>
 
- <section class="view" id="apps">
-  <div class="app1 glass"><div class="ai" style="background:linear-gradient(135deg,#5ac8fa,#007aff)">☁️</div>Nextcloud<span class="st">running</span><span class="sub">:8081</span></div>
-  <div class="app1 glass"><div class="ai" style="background:linear-gradient(135deg,#bf5af2,#5e5ce6)">🎬</div>Jellyfin<span class="st">running</span><span class="sub">:8096</span></div>
-  <div class="app1 glass"><div class="ai" style="background:linear-gradient(135deg,#30d158,#248a3d)">🛡</div>AdGuard Home<span class="st">running</span><span class="sub">:3000</span></div>
-  <div class="app1 glass"><div class="ai" style="background:linear-gradient(135deg,#ff9f0a,#ff453a)">🏠</div>Home Assistant<span class="st off">stopped</span><span class="sub">update available</span></div>
-  <div class="app1 glass"><div class="ai" style="background:linear-gradient(135deg,#64d2ff,#0a84ff)">📥</div>qBittorrent<span class="st">running</span><span class="sub">:8080</span></div>
-  <div class="app1 glass plus"><div class="ai" style="background:rgba(255,255,255,.2)">＋</div>App store<span class="sub">or custom install</span></div>
- </section>
 
  <section class="view glass" id="term">
   <div class="tt"><span class="tab on">bash · homeserver</span><span class="tab">htop</span><span class="tab">+</span></div>
@@ -219,4 +242,19 @@ function ap(){const a=sa.value/100,d=sd.value/100,c=Math.round(255*(1-d));R.setP
 ["sa","sd","sb","sw","sr"].forEach(i=>document.getElementById(i).addEventListener("input",ap));
 const q=new URLSearchParams(location.search);["sa","sd","sb","sw","sr"].forEach(i=>{if(q.has(i))document.getElementById(i).value=q.get(i)});ap();
 setInterval(()=>{const e=document.getElementById("clk2");if(e)e.textContent=new Date().toTimeString().slice(0,8)},1000);
+
+function spark(id,d,c){const n=d.length,mx=Math.max(...d)*1.1,p=d.map((v,i)=>`${i?'L':'M'}${(i*100/(n-1)).toFixed(1)} ${(30-v/mx*28).toFixed(1)}`).join(' ');
+ document.getElementById(id).setAttribute("viewBox","0 0 100 32");document.getElementById(id).setAttribute("preserveAspectRatio","none");
+ document.getElementById(id).innerHTML=`<path d="${p} V32 H0Z" fill="${c}" opacity=".25"/><path d="${p}" fill="none" stroke="${c}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>`}
+spark("s1",series(60,12,10,21,2),"#30d158");spark("s2",series(60,2,2,23,2),"#64b5ff");
+const F=document.getElementById("files"),cm=id=>document.getElementById(id),hide=()=>document.querySelectorAll(".ctx.on").forEach(e=>e.classList.remove("on"));
+const show=(m,x,y)=>{hide();m.style.left=x+"px";m.style.top=y+"px";m.classList.add("on")};
+cm("hidb").onclick=()=>F.classList.toggle("showh");
+cm("newb").onclick=e=>{const r=e.target.getBoundingClientRect();show(cm("ctxbg"),r.left,r.bottom+6);cm("ctxbg").firstElementChild.classList.add("open")};
+cm("grid").addEventListener("contextmenu",e=>{e.preventDefault();show(e.target.closest(".it")?cm("ctxit"):cm("ctxbg"),e.clientX,e.clientY)});
+addEventListener("click",e=>{if(!e.target.closest(".ctx")&&e.target.id!=="newb")hide()});
+if(q.has("hidden"))F.classList.add("showh");
+if(q.get("menu")==="bg"){show(cm("ctxbg"),420,470);cm("ctxbg").firstElementChild.classList.add("open")}
+if(q.get("menu")==="item"){show(cm("ctxit"),800,300);cm("ctxit").children[8].classList.add("open")}
+if(q.get("menu")==="new"){const r=cm("newb").getBoundingClientRect();show(cm("ctxbg"),r.left,r.bottom+6);cm("ctxbg").firstElementChild.classList.add("open")}
 </script></body></html>
