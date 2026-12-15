@@ -33,10 +33,12 @@ cd HomeServerManager
 ```
 
 - Needs Linux with systemd.
-- Installs missing packages (Go, gcc, curl, iproute, PAM headers) with apt or dnf. sudo asks for your password.
+- Installs missing packages (Go, gcc, curl, iproute, PAM headers, ffmpeg, poppler-utils) with apt or dnf. sudo asks for your password.
 - Go must be 1.21 or newer. The first build downloads the Go version the project needs (internet required).
 - Starts the `homeservermanager` service on port 8787 (or the next free port) and enables it at boot.
-- Opens the port in firewalld or ufw, if one is active.
+- Firewall:
+  - firewalld active: opens the port in firewalld.
+  - Otherwise: installs and turns on ufw. It allows SSH first, then the port from LAN ranges only, and blocks other incoming traffic.
 - At first, only you can sign in. Add users with `hsmctl users add NAME`.
 
 At the end it prints:
@@ -95,15 +97,6 @@ worker for NAME started (pid 4242, uid 1001)
 200 POST /api/files/mkdir user=NAME ip=192.168.1.30 1ms
 ```
 
-## Optional tools
-
-Install these for video and PDF previews:
-
-```sh
-sudo apt install ffmpeg poppler-utils         # Debian/Ubuntu
-sudo dnf install ffmpeg-free poppler-utils    # Fedora
-```
-
 ## Troubleshooting
 
 If the install printed the addresses, the service runs. If the browser shows nothing:
@@ -111,7 +104,7 @@ If the install printed the addresses, the service runs. If the browser shows not
 - Use `https://` and the port, e.g. `https://192.168.1.20:8787`.
 - Use a computer on the same network. No guest Wi-Fi, VPN or mobile data.
 - Browser error:
-  - **Took too long to respond:** a firewall blocks the port. Allow TCP on the port in your firewall (nftables, iptables, router).
+  - **Took too long to respond:** a firewall blocks the port. Check `sudo ufw status` or `sudo firewall-cmd --list-ports`, and any other firewall (nftables, iptables, router).
   - **Refused to connect:** wrong address or port. Run `hsmctl status`.
   - **only the local network may use this server:** you are not on a private LAN address (e.g. VPN).
   - **unknown host name:** use the IP address or the `.local` name. If the server IP changed, make a new certificate.
@@ -145,7 +138,7 @@ Taken with a demo home folder and demo processes.
 - A user's password gives a shell as that user, with sudo if the user has sudo. Use strong passwords.
 - The main process runs as root to check passwords (PAM) and start a helper per user. The helper runs with the user's UID and groups and serves their files and terminal.
 - Only users on the list, with UID 1000 or higher, can sign in.
-- Sign-in limit: 5 tries per address and 20 in total per 15 minutes. Anyone on the network can use up the 20 and block sign-in for everyone.
+- Sign-in limit: 5 failed tries per address per 15 minutes. There is no overall limit, so many devices together can try more passwords.
 - If PAM uses faillock, wrong passwords here can lock the Linux account, also for SSH.
 - HTTPS with a self-signed certificate. Check the fingerprint once.
 - Terminals do not open a PAM or logind session: no `limits.conf`, no audit login UID, no `XDG_RUNTIME_DIR`. `hsmctl restart` or `stop` ends all terminal processes, including tmux. Use SSH for long jobs.
