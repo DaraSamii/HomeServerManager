@@ -11,9 +11,12 @@ The main risk is security: the app gives a shell and file access over HTTP. Whoe
 - Stack: Go backend, web UI embedded; Debian/Ubuntu with systemd; GPL-3.0; repo `DaraSamii/HomeServerManager`, public.
 - Network: local Wi-Fi/LAN only, self-signed TLS, no public port.
 - **Who can log in: Dara and Parsa only**, each with their own real Linux account (PAM). Each person sees only what their Linux account can see; the app must not let one read the other's folders (section 3).
-- **Feature scope: everything CasaOS offers** (section 1b has the feature map, built from CasaOS's own README and API files). Delivered in milestones; v0.1 is still M0-M5, apps and storage follow in M6-M8.
+- **Feature scope: everything CasaOS offers** (section 1b has the feature map, built from CasaOS's own README and API files). Delivered in milestones; v0.1 is still M0-M5, storage and notifications follow in M7-M8.
+- **Apps tab dropped** (Dara, 2026-12-14: "not necessary"). No Docker app manager, no app store; milestone M6 is removed and the apps rows of section 1b are marked dropped. Navigation is Dashboard, Files, Terminal, Settings.
+- Dashboard: the plain-text status block is replaced by separate visual cards (System, Temperature, Battery, Network, Storage, Processes and services); no min/max/avg text; temperature is a compact tile.
+- Files (Dolphin-style): Open Terminal Here, show-hidden toggle, Create New menu, search, view modes, sort, details panel, right-click menus for background and items.
 - Dashboard: donut (pie) charts for CPU and RAM that split user and system shares; status panel with icons; history line charts; appearance sliders (opacity, darkness, blur).
-- Still open: Q2, Q4, Q5, Q8-Q11 (server hardware, port, Docker, logging, design refs, public IP, file roots). New: Linux usernames of Dara and Parsa, and which of them is admin (Q13, Q14).
+- Still open: Q2, Q4, Q5, Q8-Q11 (server hardware, port, logging, design refs, public IP, file roots). New: Linux usernames of Dara and Parsa, and which of them is admin (Q13, Q14).
 
 (Earlier decisions "run as Dara's login user" and "several app users, one Linux user" are replaced by the PAM model in section 3.)
 
@@ -41,19 +44,18 @@ No part of this plan claims to follow a standard or specification. Where the cod
 - One static binary, `homeservermanager`, for linux/amd64 and linux/arm64, with the web UI embedded. Installs with one script as systemd services on Debian/Ubuntu.
 - Login page. Only usernames on the allowlist (`dara`, `parsa`; confirm in Q13) can sign in, with their Linux password via PAM. Optional TOTP, sessions, CSRF protection, login rate limit, audit log. Requests from outside the local network are refused.
 - Per-user isolation: file manager and terminal run as the signed-in Linux user. Dara cannot see Parsa's private files through the app, and the reverse, because Linux file permissions say so, not because of path checks alone.
-- Dashboard with live values and in-memory history (last 24 hours, ranges 5 min / 1 h / 6 h / 24 h) for: uptime and clock, CPU (total, user, system, iowait, per core, load, temperature), RAM and swap, storage (per mount usage, per disk IO, SMART health if readable), network (per interface throughput, internet latency, public IP if enabled), battery (if present), top processes, OS and kernel info, systemd service states, Docker containers.
+- Dashboard with live values and in-memory history (last 24 hours, ranges 5 min / 1 h / 6 h / 24 h) for: uptime and clock, CPU (total, user, system, iowait, per core, load, temperature), RAM and swap, storage (per mount usage, per disk IO, SMART health if readable), network (per interface throughput, internet latency, public IP if enabled), battery (if present), top processes, OS and kernel info, systemd service states.
 - Dashboard **donut charts** for CPU (user / system / iowait / idle) and RAM (used by programs / cache and buffers / free, with swap beside it), each with the percentage in the centre.
-- Dashboard **status panel** (plain text, monospace, live, copyable) with an icon per section: host, OS, kernel, uptime, load, CPU user/system/iowait/steal, temperature, RAM, swap, mounts, disk IO, network, battery, process count, failed units.
-- Dashboard **history line charts** for CPU, RAM and swap, and temperature (one line per sensor), plus disk IO and network, with range picker, hover readout and min/max/avg.
-- **Apps tab** (CasaOS parity): installed Docker apps with start/stop/restart/logs/update/uninstall, an app store, custom install from a `docker run` or compose file (M6).
-- File manager: browse, breadcrumb, places sidebar, create folder/file, rename, move/copy, delete to trash, restore, upload, download, multi-select, drag and drop, image and text preview, filename search, permissions view. Works as the signed-in user.
+- Dashboard **cards instead of one text block** (Dara: the single status panel was hard to read): System (clock, host, OS, kernel, uptime, boot time), Temperature (compact tile with one mini bar per sensor), Battery (battery icon, AC/power), Network (down/up sparklines, internet latency pill, interface and public IP), Storage (bar per mount with icons, disk IO chips), Processes and services (counts as chips, top processes with bars), each with icons. Optional later: a "copy as text" button.
+- Dashboard **history line charts** for CPU, RAM and swap, and temperature (one line per sensor), plus disk IO and network, with range picker and hover readout. No min/max/avg text (Dara, 2026-12-14).
+- File manager (Dolphin-style; Dolphin features are written from memory, not checked against Dolphin): browse, breadcrumb, back/forward/up/refresh, places and devices sidebar, optional details panel (size, modified, owner, permissions), view modes (icons, compact, details), sort, **show hidden files toggle** (dotfiles dimmed), **search box**, **Create New menu** (folder, text file, HTML file, link, shell script), **Open Terminal Here** (toolbar and context menu; opens a terminal tab in the current folder, `POST /api/term/sessions {cwd}`), rename, move/copy, paste, delete to trash, restore, compress (zip, tar.gz), copy path, upload, download (folders as .zip), multi-select, drag and drop, image and text preview, properties. **Right-click menus**: background (Create New, Paste, Open Terminal Here, Show Hidden Files, Sort By, View Mode, Add to Places, Properties) and item (Open, Open Terminal Here for folders, Cut, Copy, Rename, Move to Trash, Compress, Copy Path, Download, Properties). No "Open With": the server has no desktop apps. Works as the signed-in user.
 - Terminal: real PTY over WebSocket as the signed-in user, several tabs, resize, sessions survive a page reload for a set time.
 - Settings: password hint (changed with `passwd`, not in the app), TOTP, wallpaper upload and pick, **appearance sliders**: panel opacity (0-100 %), panel darkness, blur strength, wallpaper dimming, wallpaper blur, accent colour, corner radius, font size, with live preview and reset; widget layout, bind address/port/TLS, admin-only server settings, about page.
 - Glass look (frosted panels over a user wallpaper), works on a phone screen.
 
 ### Non-goals for v0.1 (deferred)
-- (App store, Docker apps, storage and sharing are no longer deferred forever: they are M6-M8, see section 1b.)
-- Starting, stopping or restarting systemd services. v0.1 is read-only for them; containers become controllable in M6.
+- (Storage, sharing and notifications are no longer deferred forever: M7-M8, see section 1b. The app store and Docker apps are dropped.)
+- Starting, stopping or restarting systemd services. v0.1 is read-only for them; nothing in v0.1 controls containers (Docker apps dropped).
 - Metric history on disk, alerts, notifications. History (24 h) lives in RAM and resets on restart; at 5 s steps this is about 17k points per series, a few MB in total (estimate, measure at M2).
 - Server-side thumbnail generation, video/PDF preview, content search, file indexing.
 - Editing text files in the browser (preview only). Candidate for v0.2.
@@ -76,10 +78,10 @@ Dara asked for everything CasaOS does. Sources read on 2026-12-14: the README of
 | Widget configuration | routes `/widget/config` | Widget layout per user | M2 |
 | File manager: upload, download, search, size, count, copy/move tasks | README; routes `/upload /download /search /size /count /task` | Files tab | M3 |
 | Terminal / SSH in the browser | route `/wsssh`, `/ssh-login` (name only) | Local PTY terminal as the user | M4 |
-| App store with one-click install; several app stores can be registered; categories | README; AppManagement `/appstore`, `/categories`, `/apps` | Apps tab, own store format (below) | M6 |
-| Installed apps are compose apps: install, settings, uninstall, start/stop/restart, containers list, logs, health check, update images | AppManagement `/compose`, `/compose/{id}/status|containers|logs|healthcheck` | Same, via the Docker CLI/API | M6 |
-| Upgradable apps list | AppManagement `/apps/upgradable` | Same | M6 |
-| Custom install, Docker-run to compose conversion | AppManagement `/convert`; README ("any Docker app") | Paste `docker run` or compose | M6 |
+| App store with one-click install; several app stores can be registered; categories | README; AppManagement `/appstore`, `/categories`, `/apps` | Dropped | dropped (Dara, 2026-12-14) |
+| Installed apps are compose apps: install, settings, uninstall, start/stop/restart, containers list, logs, health check, update images | AppManagement `/compose`, `/compose/{id}/status|containers|logs|healthcheck` | Same, via the Docker CLI/API | dropped (Dara, 2026-12-14) |
+| Upgradable apps list | AppManagement `/apps/upgradable` | Same | dropped (Dara, 2026-12-14) |
+| Custom install, Docker-run to compose conversion | AppManagement `/convert`; README ("any Docker app") | Paste `docker run` or compose | dropped (Dara, 2026-12-14) |
 | Drives / storage management | route file `driver.go` (name only) | Disks, mounts, SMART; format and mount with confirmation | M7 |
 | Samba file sharing | route file `samba.go` (name only) | Per-user Samba shares | M7 |
 | Cloud drives / network storage | route file `cloud.go` (name only) | Mount remote storage; decide at M7 which protocols | M7 |
@@ -89,7 +91,7 @@ Dara asked for everything CasaOS does. Sources read on 2026-12-14: the README of
 | Users (UserService) | repo `CasaOS-UserService` | Linux accounts via PAM (section 3) | M1 |
 | Server name, port, proxy settings | routes `/server-info /port /proxy` | Settings | M5 |
 
-Licensing and naming: CasaOS is Apache-2.0 and this project is GPL-3.0. No CasaOS code or UI assets are copied. The app-store format and compatibility with CasaOS app manifests are **not checked**; at M6 read the third-party store guide in `CasaOS-AppStore` and decide whether to read their manifests. The README says plainly that the project is not affiliated with CasaOS or IceWhale and does not use their logo.
+Licensing and naming: CasaOS is Apache-2.0 and this project is GPL-3.0. No CasaOS code or UI assets are copied. The README says plainly that the project is not affiliated with CasaOS or IceWhale and does not use their logo.
 
 ---
 
@@ -114,7 +116,7 @@ flowchart LR
   H -- unix socket + token --> U2
   U1 --> F1[files + trash + settings in /home/dara, PTY shell as dara]
   U2 --> F2[files + trash + settings in /home/parsa, PTY shell as parsa]
-  M --> P[/proc, /sys, statfs, smartctl, docker.sock]
+  M --> P[/proc, /sys, statfs, smartctl]
 ```
 
 - **web** (user `hsm`, never root): serves the UI, checks the source IP, owns sessions and the metrics. It never opens a user's files itself.
@@ -135,8 +137,7 @@ internal/worker/                user side: files, trash, settings, terminal, uni
 internal/audit/                 append-only JSON-lines audit log
 internal/metrics/               collector, ring buffers, one file per source:
                                 cpu.go mem.go disk.go net.go battery.go smart.go
-                                systemd.go docker.go procs.go host.go
-internal/apps/                  (M6) compose app manager, app store index
+                                systemd.go procs.go host.go
 internal/server/                router, middleware, handlers, WebSocket, TLS self-signed cert
 web/                            Svelte app; web/embed.go holds //go:embed dist
 ```
@@ -155,7 +156,7 @@ Go (target: latest stable Go at M0, at least 1.24 for `os.Root`):
 | `github.com/coder/websocket` | Small, context-aware, maintained (successor of nhooyr.io/websocket). Preferred over gorilla/websocket for its origin check default (unchecked, see top table). |
 | `github.com/pquerna/otp` | TOTP generation and check, plus otpauth URL for QR. Avoids writing TOTP ourselves from a spec nobody here has read. |
 
-Not used, on purpose: SQLite (JSON files cover the data, see below), a Docker SDK (two GET calls over the unix socket with `net/http` suffice), go-systemd/D-Bus (parse `systemctl list-units --plain --no-legend` instead), a battery library (read `/sys/class/power_supply/*/` directly, about 40 lines).
+Not used, on purpose: SQLite (JSON files cover the data, see below), go-systemd/D-Bus (parse `systemctl list-units --plain --no-legend` instead), a battery library (read `/sys/class/power_supply/*/` directly, about 40 lines).
 
 ### Storage: JSON, no database
 
@@ -185,7 +186,6 @@ Dashboard
 - `GET /api/metrics/history?series=cpu,mem,...` (ring buffer contents)
 - `WS  /api/ws/metrics` (server pushes a snapshot every 2 s; client can send `{"subscribe":[...]}` to cut payload on phones)
 - `GET /api/services` (systemd unit list)
-- `GET /api/docker/containers` (404 if Docker disabled)
 - `GET /api/processes?sort=cpu&limit=10`
 
 Files (run by the signed-in user's worker; `root` is `home` or a shared-folder id, `path` is relative to it)
@@ -203,13 +203,13 @@ Files (run by the signed-in user's worker; `root` is `home` or a shared-folder i
 
 Terminal
 - `GET    /api/term/sessions`
-- `POST   /api/term/sessions` -> {id}
+- `POST   /api/term/sessions` {cwd?} -> {id}   (`cwd` = Open Terminal Here; the worker checks it is a directory the user can enter)
 - `DELETE /api/term/sessions/{id}`
 - `WS     /api/ws/term/{id}` (binary frames = PTY bytes; text frames = control JSON `{"resize":[cols,rows]}`)
 
 Settings
 - `GET/PUT /api/settings` (appearance, layout; per user, stored in the user's home)
-- `GET/PUT /api/settings/server` (bind, port, TLS, allowlist, shared folders, public IP, Docker; admin only; needs password re-entry; bind/TLS changes apply on restart)
+- `GET/PUT /api/settings/server` (bind, port, TLS, allowlist, shared folders, public IP; admin only; needs password re-entry; bind/TLS changes apply on restart)
 - `GET/POST/DELETE /api/wallpapers[/{name}]`
 - `GET /api/audit?limit=200` (admin sees all, others see their own entries)
 - `GET /api/health` (no auth, returns only `ok`)
@@ -227,7 +227,6 @@ Threat: anyone on the LAN who learns Dara's or Parsa's Linux password can run co
 - **worker**: started by the broker with the user's uid, gid and supplementary groups, and `NoNewPrivileges` **not** set, because the terminal must be able to run `sudo` exactly like an SSH session of that user. The worker is the user, nothing more: what the user can read over SSH, the worker can read; what they cannot, it cannot.
 - Isolation between Dara and Parsa therefore rests on the Linux modes of their homes. Required: `/home/dara` and `/home/parsa` mode 0700 (or 0750 with different groups). The install script checks this and prints a warning, it does not change modes. Test in section 6: a worker as `dara` gets "permission denied" for `/home/parsa`, through the file API and through a `../` and a symlink attempt.
 - A person with `sudo` can read everything anyway. If Dara has sudo, Dara can read Parsa's files in the terminal; if Parsa should be sure of the opposite, Parsa must not have sudo, or Dara must be told. Written plainly in the README.
-- Docker: the `docker` group is root-equivalent. Only the admin gets Docker app management (M6), and only if Dara opts in (Q5).
 - SMART needs root: broker-side helper `smartctl -j -a` for known `/dev/` names only, called by web through the broker. Alternative: sudoers rule. Decide at M2 (Q5).
 
 ### 3.2 Network
@@ -325,7 +324,7 @@ web/
     routes/Dashboard.svelte    widget grid + edit mode
     widgets/                   Clock  Uptime  Cpu  CpuCores  Load  Temperature  Memory
                                Storage  DiskIO  Smart  Network  Internet  Battery
-                               Processes  SystemInfo  Services  Docker
+                               Processes  SystemInfo  Services
     routes/Files.svelte
     files/                     Sidebar(places, roots)  Breadcrumb  Toolbar  FileGrid
                                FileList  FileItem  Preview  UploadQueue  TrashView
@@ -377,7 +376,7 @@ SF Pro is not bundled (Apple's license limits it to Apple platforms); the stack 
 - Dashboard is a CSS grid: 4 columns on desktop, 2 on tablet, 1 on phone; `grid-auto-flow: dense`.
 - Layout = ordered list `[{id, size, hidden}]`, saved per user via `PUT /api/settings`.
 - Edit mode ("Edit" button): widgets wiggle, show size and hide buttons; reorder by HTML5 drag and drop on desktop and by up/down buttons on touch (HTML5 drag and drop is unreliable on mobile).
-- Widgets whose data is missing (no battery, no Docker, no SMART access) hide themselves and show in the edit-mode list as "not available on this server".
+- Widgets whose data is missing (no battery, no SMART access) hide themselves and show in the edit-mode list as "not available on this server".
 - Clicking a widget opens a detail modal with a larger line chart of its history (range picker up to 24 h).
 - Charts: drawn as inline SVG paths by a small own component (no chart library) to keep the bundle small; downsampled to about 600 points per line for the chosen range. Revisit if hover/zoom needs grow.
 
@@ -386,7 +385,7 @@ SF Pro is not bundled (Apple's license limits it to Apple platforms); the stack 
 - Views: grid (image thumbnails via `/api/files/preview`, lazy loaded with `loading="lazy"`) and list (name, size, modified, mode, owner).
 - Select: click, Ctrl/Cmd-click, Shift-click, Ctrl+A, rubber-band on desktop; long-press enters select mode on touch.
 - Drag files onto a folder = move (hold Ctrl = copy); drag from the desktop OS into the window = upload.
-- Keys: Enter open, F2 rename, Delete trash, Ctrl+C/X/V, Backspace up. Context menu on right click and long-press.
+- Keys: Enter open, F2 rename, Delete trash, Ctrl+C/X/V, Backspace up. Context menu on right click and long-press: background menu and item menu as in `docs/mockups` (files-menu.png, files-item.png). Ctrl+H toggles hidden files (shortcut from memory of Dolphin, unchecked). The toggle is remembered per user in `~/.config/homeservermanager/`.
 
 ### Terminal UI behaviour
 - Tabs bar with "+", one xterm.js instance per tab, `addon-fit` sends resize on window or tab change.
@@ -470,7 +469,7 @@ Run with sudo on the server. Steps:
 5. Write both unit files and `/etc/pam.d/homeservermanager`, `systemctl daemon-reload`.
 6. Ask "Listen on the local network with TLS? [y/N]", which interface address, write `config.json`.
 7. Print the `ufw allow from <lan-subnet> to any port 8787` command; do not run it.
-8. Optional, asked separately: smartctl helper; Docker access for the admin (warn: root-equivalent).
+8. Optional, asked separately: smartctl helper.
 9. `systemctl enable --now`, print the URL and TLS fingerprint.
 
 Rerunning upgrades the binary and keeps `config.json`. `uninstall.sh` stops and removes units, binary and PAM file, and asks before deleting the state dir. User files and `~/.config/homeservermanager` are never touched.
@@ -521,7 +520,7 @@ Proves: the main flows work end to end in Chromium against the real binary. Does
 - [ ] Dara logs in as `dara`, Parsa as `parsa`: each sees only their own home; Dara tries `/home/parsa` in the file manager and the terminal (works only if Dara has sudo or the mode allows it; result written down).
 - [ ] From a device outside the LAN (phone on mobile data, if the port were forwarded; or `curl --interface` from a public-IP source if available): connection refused or 403.
 - [ ] A third Linux account (not allowlisted) cannot log in with the right password.
-- [ ] Every dashboard value compared with `htop`, `free -h`, `df -h`, `ip -s link`, `sensors`, `smartctl -a`, `upower -d` (if battery), `systemctl --failed`, `docker ps`.
+- [ ] Every dashboard value compared with `htop`, `free -h`, `df -h`, `ip -s link`, `sensors`, `smartctl -a`, `upower -d` (if battery), `systemctl --failed`.
 - [ ] Temperatures and battery present or cleanly hidden.
 - [ ] Files: copy a 5+ GiB file between home and a shared folder; upload a 1 GiB file from phone; symlink pointing outside root cannot be opened; trash then restore.
 - [ ] Terminal: `sudo -v` asks for password; `htop` and `vim` render; resize window; reload keeps session; phone key row works.
@@ -564,11 +563,11 @@ Remaining settings pages, TOTP with recovery codes, password re-entry for sensit
 Done when: the manual checklist is complete on the home server and Dara accepts it. Tag v0.1 only with Dara's go-ahead.
 
 **After v0.1 (CasaOS parity, see section 1b).** Rough sizes, each starts with reading the CasaOS source for that feature before copying behaviour:
-- **M6 Apps (L):** Docker/compose app manager, installed-app list, logs, update, own app-store index, "install from docker run / compose". Admin only. Decide the manifest format first (Q17).
+- **M6 Apps: dropped** (Dara, 2026-12-14). The number stays unused so M7 and M8 keep their names.
 - **M7 Storage and sharing (L):** disks and mounts view (read-only first), SMART detail, format/mount with confirmation, Samba shares per user, network/cloud mounts for the protocols Dara picks.
 - **M8 Notifications and updates (M):** in-app notifications (disk almost full, failed unit, app update), release check, update helper.
 
-Total for v0.1 (M0-M5): roughly 17-22 working sessions; M6-M8 add about 10-14. M1 (broker) and M3 (files) carry the most risk.
+Total for v0.1 (M0-M5): roughly 17-22 working sessions; M7-M8 add about 6-9. M1 (broker) and M3 (files) carry the most risk.
 
 ---
 
@@ -580,9 +579,9 @@ Q2. Port: is 8787 free and fine? Is CasaOS still installed, and should both run 
 
 Q3. Access path: LAN only, or also from outside? If outside: Tailscale/WireGuard (recommended), SSH tunnel, or a reverse proxy you already run (which one, with which cert)?
 
-Q4. Hardware and OS of the home server (needed for M2 and the manual test): exact distro and version, CPU model and architecture (amd64 or arm64), disks (count, type HDD/SSD/NVMe, any USB disks, RAID/LVM/ZFS?), battery present (laptop?), GPU, Docker installed, temperature sensors visible in `sensors`?
+Q4. Hardware and OS of the home server (needed for M2 and the manual test): exact distro and version, CPU model and architecture (amd64 or arm64), disks (count, type HDD/SSD/NVMe, any USB disks, RAID/LVM/ZFS?), battery present (laptop?), GPU, temperature sensors visible in `sensors`?
 
-Q5. Privileged extras: install the passwordless sudoers rule for `smartctl` only? Give the admin Docker access (root-equivalent)?
+Q5. Privileged extras: install the passwordless sudoers rule for `smartctl` only?
 
 Q6. (Answered: Dara and Parsa only, each their own Linux user.)
 
@@ -598,7 +597,7 @@ Q11. File roots to configure on the server: which folders (home, data disks, med
 
 Q12. Maintenance: GitHub owner/org for the repo, public from day one or private until v0.1? Do you want contributions from others (affects how much docs/CI we need)?
 
-Q13. Exact Linux usernames of Dara and Parsa on the home server (planned: `dara`, `parsa`)? Which one is admin (server settings, Docker apps)?
+Q13. Exact Linux usernames of Dara and Parsa on the home server (planned: `dara`, `parsa`)? Which one is admin (server settings)?
 
 Q14. Does either of you have `sudo`? If Dara has it, Dara can read Parsa's files in the terminal; is that acceptable, or should Parsa's files be encrypted or the terminal limited for Dara? (A web app cannot prevent a sudo user from reading files.)
 
@@ -606,6 +605,6 @@ Q15. Home folder modes: please run `ls -ld /home/*` on the server. If another us
 
 Q16. PAM and cgo: OK to depend on `libpam0g-dev` and a cgo build for the broker? Alternative: no cgo, a small helper that calls an existing system tool for the password check; to be checked at M1 which is feasible.
 
-Q17. App store: reuse CasaOS-style app manifests (needs reading their format and Apache-2.0 terms) or an own simple format?
+Q17. (dropped with the Apps tab.)
 
 Q18. Local network: which subnet(s) does your home network use (for example 192.168.1.0/24)? Anything beyond the standard private ranges that should be allowed (a VPN)?
