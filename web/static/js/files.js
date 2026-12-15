@@ -361,7 +361,7 @@ async function quickLook(e = items[cur]) {
     <button class="btn" data-a="dl">${icon('download')}Download</button>${INLINE.has(x) ? `<button class="btn" data-a="tab">${icon('external')}New tab</button>` : media(e) ? '' : `<button class="btn" data-a="edit">${icon('edit')}Edit</button>`}<button class="btn primary" data-a="x" autofocus>Close</button></div>`;
   const b = $('.ql-b', d);
   if (k === 'image') b.innerHTML = `<img alt="" src="${esc(url)}">`;
-  else if (x === 'pdf') b.innerHTML = `<iframe title="${esc(e.name)}" src="${esc(url)}"></iframe>`; // Chrome and Firefox show PDFs with their own viewer
+  else if (x === 'pdf') b.innerHTML = `<iframe title="${esc(e.name)}" src="${esc(url)}"></iframe>`; // shows in the browser's own PDF viewer (tried in Chrome only)
   else if ((k === 'video' || k === 'music') && INLINE.has(x)) {
     b.innerHTML = k === 'video' ? `<video controls autoplay src="${esc(url)}"></video>` : `<audio controls autoplay src="${esc(url)}"></audio>`;
     // mkv, mov and some codecs play only in some browsers; say so instead of showing a dead player

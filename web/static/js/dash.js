@@ -237,7 +237,7 @@ function render() {
 
   // Top processes
   // tp: one ranked table showing both CPU and memory; the column it is sorted by is the bold one
-  const tp = (title, list, by) => `<table class="tops"><thead><tr><th>${title}</th><th class="${by === 'cpu' ? 'on' : ''}" title="Percent of one core, as top shows it">CPU</th><th class="${by === 'mem' ? 'on' : ''}">Memory</th></tr></thead><tbody>${list.map((p, i) => `<tr title="${esc(p.name)} · ${esc(p.user)} · PID ${p.pid}${p.cmd ? ' · ' + esc(p.cmd) : ''}">
+  const tp = (title, list, by) => `<table class="tops"><thead><tr><th>${title}</th><th class="${by === 'cpu' ? 'on' : ''}" title="Percent of one core, so a busy process can pass 100%">CPU</th><th class="${by === 'mem' ? 'on' : ''}">Memory</th></tr></thead><tbody>${list.map((p, i) => `<tr title="${esc(p.name)} · ${esc(p.user)} · PID ${p.pid}${p.cmd ? ' · ' + esc(p.cmd) : ''}">
     <td class="ell"><span class="rk">${i + 1}</span><b>${esc(p.name)}</b> <span class="faint">${esc(p.user)} · ${p.pid}</span></td><td class="tnum${by === 'cpu' ? ' on' : ''}">${pct(p.cpu, 1)}</td><td class="tnum${by === 'mem' ? ' on' : ''}">${bytes(p.rss)}</td></tr>`).join('')}</tbody></table>`;
   body('top').innerHTML = top ? `<div class="tops2"><div>${tp('By CPU', top.cpu, 'cpu')}</div><div>${tp('By memory', top.mem, 'mem')}</div></div>
     <a class="more" data-go="#proc">Open Processes ${icon('fwd')}</a>` : '';

@@ -223,7 +223,7 @@ func (c *Collector) host(now time.Time) Host {
 	return h
 }
 
-// cpu reads /proc/stat: user nice system idle iowait irq softirq steal (guest columns are inside user).
+// cpu reads /proc/stat: user nice system idle iowait irq softirq steal (guest columns left out, assuming user already counts them; not checked in the kernel source).
 func (c *Collector) cpu() CPU {
 	var out CPU
 	var cur [][8]uint64
