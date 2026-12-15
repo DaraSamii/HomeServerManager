@@ -56,11 +56,11 @@ func TestLimiter(t *testing.T) {
 	if !l.Allow("10.0.0.3") { // 6 tries in all so far
 		t.Error("other address blocked")
 	}
-	for i := range 14 {
+	for i := range 30 {
 		l.Allow(string(rune('a' + i)))
 	}
-	if l.Allow("10.0.0.3") {
-		t.Error("total cap not applied")
+	if !l.Allow("10.0.0.3") {
+		t.Error("tries from other addresses blocked this one")
 	}
 	now = now.Add(16 * time.Minute)
 	if !l.Allow("10.0.0.2") || len(l.fails) != 1 {

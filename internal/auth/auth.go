@@ -1,4 +1,4 @@
-// Package auth holds login sessions, the failed-login limit and the LAN address filter. Passwords are checked by PAM
+// Package auth holds login sessions, the per-address failed-login limit and the LAN address filter. Passwords are checked by PAM
 // (package pam); a session remembers which Linux user signed in.
 package auth
 
@@ -63,21 +63,19 @@ func (s *Sessions) End(id string) {
 	delete(s.m, id)
 }
 
-// Limiter counts failed logins: at most PerIP per address and Total overall within Window. A try counts as failed
-// until Forgive says otherwise.
-// The total cap also stops many addresses from burning CPU on password checks; it can lock the owner out for one Window during an attack.
+// Limiter counts failed logins: at most PerIP per address within Window. A try counts as failed until Forgive says otherwise.
+// No overall cap (Dara, 2026-12-15): one device must not be able to lock everyone out; many addresses can still guess in parallel.
 type Limiter struct {
-	PerIP, Total int
-	Window       time.Duration
-	mu           sync.Mutex
-	fails        map[string][]time.Time
-	all          []time.Time
-	now          func() time.Time
+	PerIP  int
+	Window time.Duration
+	mu     sync.Mutex
+	fails  map[string][]time.Time
+	now    func() time.Time
 }
 
-// NewLimiter allows 5 failures per address and 20 in all per 15 minutes.
+// NewLimiter allows 5 failures per address per 15 minutes.
 func NewLimiter() *Limiter {
-	return &Limiter{PerIP: 5, Total: 20, Window: 15 * time.Minute, fails: map[string][]time.Time{}, now: time.Now}
+	return &Limiter{PerIP: 5, Window: 15 * time.Minute, fails: map[string][]time.Time{}, now: time.Now}
 }
 
 // Allow reports whether ip may try a password now, and if so counts the try at once, so parallel requests cannot all
@@ -87,7 +85,6 @@ func (l *Limiter) Allow(ip string) bool {
 	defer l.mu.Unlock()
 	now := l.now()
 	cut := now.Add(-l.Window)
-	l.all = recent(l.all, cut)
 	for k, v := range l.fails {
 		if v = recent(v, cut); len(v) == 0 {
 			delete(l.fails, k)
@@ -95,11 +92,10 @@ func (l *Limiter) Allow(ip string) bool {
 			l.fails[k] = v
 		}
 	}
-	if len(l.fails[ip]) >= l.PerIP || len(l.all) >= l.Total {
+	if len(l.fails[ip]) >= l.PerIP {
 		return false
 	}
 	l.fails[ip] = append(l.fails[ip], now)
-	l.all = append(l.all, now)
 	return true
 }
 
@@ -111,9 +107,6 @@ func (l *Limiter) Forgive(ip string) {
 		if l.fails[ip] = v[:len(v)-1]; len(v) == 1 {
 			delete(l.fails, ip)
 		}
-	}
-	if len(l.all) > 0 {
-		l.all = l.all[:len(l.all)-1] // the newest entry: only the count matters
 	}
 }
 

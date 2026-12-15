@@ -68,7 +68,16 @@ firewall() {
 			$SUDO firewall-cmd -q --permanent --remove-port="$port/tcp" 2>/dev/null && $SUDO firewall-cmd -q --reload || true
 		fi
 	elif command -v ufw >/dev/null && $SUDO ufw status 2>/dev/null | grep -q "Status: active"; then
-		if [ "$verb" = open ]; then $SUDO ufw allow "$port/tcp" >/dev/null; else $SUDO ufw delete allow "$port/tcp" >/dev/null || true; fi
+		# LAN ranges only: the same ones the server accepts (private, link-local). Drop any older rule open to all.
+		$SUDO ufw delete allow "$port/tcp" >/dev/null 2>&1 || true
+		local r
+		for r in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 fc00::/7 fe80::/10; do
+			if [ "$verb" = open ]; then
+				$SUDO ufw allow from "$r" to any port "$port" proto tcp >/dev/null || return 1
+			else
+				$SUDO ufw delete allow from "$r" to any port "$port" proto tcp >/dev/null 2>&1 || true
+			fi
+		done
 	fi
 }
 

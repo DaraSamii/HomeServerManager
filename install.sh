@@ -43,7 +43,9 @@ cd "$(dirname "$0")"
 command -v systemctl >/dev/null || die "systemd not found"
 # Find every missing package, then install them all with apt or dnf. Each entry: command, Debian/Ubuntu package, Fedora package.
 apt="" dnf=""
-for x in ss:iproute2:iproute ip:iproute2:iproute curl:curl:curl gcc:gcc:gcc go:golang-go:golang; do
+# Without firewalld, ufw guards the port (step 5).
+ufw=""; systemctl is-active -q firewalld 2>/dev/null || ufw="ufw:ufw:ufw"
+for x in ss:iproute2:iproute ip:iproute2:iproute curl:curl:curl gcc:gcc:gcc go:golang-go:golang ffmpeg:ffmpeg:ffmpeg-free pdftoppm:poppler-utils:poppler-utils $ufw; do
 	IFS=: read -r c a d <<<"$x"
 	command -v "$c" >/dev/null || { [[ " $apt " == *" $a "* ]] || apt+=" $a"; [[ " $dnf " == *" $d "* ]] || dnf+=" $d"; }
 done
@@ -176,6 +178,13 @@ fi
 
 # 5. Start, open the firewall, and wait until it answers.
 $SUDO systemctl daemon-reload
+# Without firewalld: turn on ufw (deny other incoming), SSH allowed first so this session and later logins keep working.
+if ! systemctl is-active -q firewalld 2>/dev/null; then
+	for p in $($SUDO sshd -T 2>/dev/null | awk '/^port /{print $2}') 22; do $SUDO ufw allow "$p/tcp" >/dev/null || die "could not allow SSH in ufw"; done
+	ufw_was=$($SUDO ufw status | head -1)
+	$SUDO ufw --force enable >/dev/null || die "could not enable ufw"
+	[[ $ufw_was == *inactive* ]] && say "Turned on the ufw firewall. Allowed: SSH, and port $PORT from the LAN."
+fi
 "$CTL" firewall open "$PORT" || echo "warning: could not open port $PORT in the firewall"
 if [ -n "$OLD_PORT" ] && [ "$OLD_PORT" != "$PORT" ]; then "$CTL" firewall close "$OLD_PORT"; fi
 if [ -n "$OLD_PORT" ] && ! systemctl is-enabled -q "$NAME" 2>/dev/null && ! systemctl is-active -q "$NAME"; then
@@ -195,5 +204,3 @@ say "Running on port $PORT. Users: $USERS"
 "$CTL" url
 echo
 echo "It starts at boot. Manage it with hsmctl (hsmctl help). Add a user: hsmctl users add NAME"
-command -v ffmpeg >/dev/null || echo "note: install ffmpeg for video previews"
-command -v pdftoppm >/dev/null || echo "note: install poppler-utils for PDF previews"
