@@ -23,7 +23,13 @@ const loc = o => o.startsWith('/') ? parent(o) : parent(o) === '.' ? '~' : '~/' 
 const kind = e => e.dir ? 'dir' : e.link ? 'link' : KIND[ext(e.name)] || 'file';
 const editable = e => !e.dir && !e.link && (TEXT.has(ext(e.name)) || !ext(e.name)); // no extension: .bashrc, Makefile, README
 const media = e => ['image', 'video', 'music', 'archive'].includes(kind(e)) || ext(e.name) === 'pdf';
-const fic = (e, cls = '') => icon(KIND_IC[kind(e)], `fi k-${kind(e)} ${cls}`);
+// Documents, code and unknown files get a page with a coloured extension tag (PDF red, Word blue, ...), so formats differ at a glance.
+const FAM = {pdf: 'pdf', doc: 'word', docx: 'word', odt: 'word', rtf: 'word', xls: 'sheet', xlsx: 'sheet', ods: 'sheet', csv: 'sheet', ppt: 'slide', pptx: 'slide', odp: 'slide', epub: 'book', md: 'text', txt: 'text', tex: 'text'};
+const fic = (e, cls = '') => {
+  const k = kind(e), x = ext(e.name);
+  if (!x || !['doc', 'code', 'file'].includes(k)) return icon(KIND_IC[k], `fi k-${k} ${cls}`);
+  return `<svg class="ic fi k-${k} t-${FAM[x] || k} ${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><rect class="tag" x="2" y="12" width="17" height="7" rx="1.5"/><text x="10.5" y="17.4" text-anchor="middle">${esc(x.slice(0, 4).toUpperCase())}</text></svg>`;
+};
 const sortSt = Object.assign({k: 'name', desc: false}, JSON.parse(localStorage.getItem('hsm.files') || '{}'));
 const trashSort = {k: 'mtime', desc: true}, st = () => mode === 'trash' ? trashSort : sortSt; // Trash opens newest deleted first
 

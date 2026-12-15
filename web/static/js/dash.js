@@ -68,7 +68,7 @@ function card([id, title, ic, w]) {
   const chart = id.endsWith('Hist');
   return `<section class="card glass ${w}" data-id="${id}">
     <div class="card-h" title="Click to fold"><h3>${icon(ic)}${title}</h3><span class="sp"></span><span class="meta tnum" id="m-${id}"></span>${icon('down', 'fold')}</div>
-    <div class="card-b" id="b-${id}">${chart ? '<div class="legend"></div><div class="plot"></div>' : ''}</div></section>`;
+    <div class="card-b" id="b-${id}">${chart ? '<div class="legend"></div><div class="plot"></div><div class="xtra"></div>' : ''}</div></section>`;
 }
 
 function toggle(list, id) {
@@ -200,8 +200,15 @@ function render() {
     const p = diskP(d), lv = level(p, 85, 95);
     return `<div class="li"><div class="li-ic">${icon('disk')}</div><div class="li-m"><div class="row2"><b class="ell">${esc(d.mount)}</b><span class="tnum dim">${bytes(d.used)} / ${bytes(d.total)}</span></div>
       ${meter(p, 85, 95)}<div class="row2 faint"><span class="ell">${esc(d.dev)} · ${esc(d.fs)}</span><span>${lv === 'good' ? bytes(d.free) + ' free' : STATUS[lv][0] + ': ' + bytes(d.free) + ' free'}</span></div></div></div>`;
-  }).join('') || '<div class="empty sm">No disks</div>'}
-    ${n.diskIO.length ? `<div class="label">Devices</div><div class="chips">${n.diskIO.map(io => `<span class="chip">${icon('disk')}<b>${esc(io.name)}</b><span class="dim tnum">↓ ${rate(io.in)} · ↑ ${rate(io.out)}</span></span>`).join('')}</div>` : ''}</div>`;
+  }).join('') || '<div class="empty sm">No disks</div>'}</div>`;
+
+  // Disk activity: per-device rates now and totals since boot, under the chart
+  const span = hist.filter(p => p.t >= (hist.at(-1)?.t ?? 0) - S.dashRange * 1000), rl = RANGES.find(r => r[0] === S.dashRange)?.[1] || '';
+  const avg = k => span.reduce((a, p) => a + p[k], 0) / (span.length || 1), pk = k => Math.max(0, ...span.map(p => p[k]));
+  $('#b-ioHist .xtra', root).innerHTML = `<div class="label">Last ${esc(rl)}</div>${tiles([['Read', rate(avg('rd')), 'average · peak ' + rate(pk('rd'))], ['Write', rate(avg('wr')), 'average · peak ' + rate(pk('wr'))]], 'pair')}` +
+    (n.diskIO.length ? `<div class="label">Devices</div><div class="list">${n.diskIO.map(io => `<div class="li"><div class="li-ic">${icon('disk')}</div><div class="li-m">
+    <div class="row2"><b class="ell">${esc(io.name)}</b><span class="tnum">read ${rate(io.in)} · write ${rate(io.out)}</span></div>
+    <div class="row2 faint"><span>Since boot</span><span class="tnum">read ${bytes(io.inTotal)} · written ${bytes(io.outTotal)}</span></div></div></div>`).join('')}</div>` : '');
 
   // Network
   const nets = n.net.filter(x => !(S.hideVirtual && x.virtual));
@@ -229,10 +236,10 @@ function render() {
   }).join('')}</div>` : `<div class="empty sm">${icon('temp', 'lg')}<span>No temperature sensors found</span></div>`;
 
   // Top processes
-  // tp: one ranked column; the bar spans the gap between name and number and is scaled to that column's top process
-  const tp = (list, v, f, col) => { const mx = Math.max(...list.map(v), 1e-9); return `<ol class="tops">${list.map(p => `<li title="${esc(p.name)} · ${esc(p.user)} · PID ${p.pid}${p.cmd ? ' · ' + esc(p.cmd) : ''}">
-    <span class="ell"><b>${esc(p.name)}</b> <span class="faint">${esc(p.user)} · ${p.pid}</span></span><span class="tbar"><i style="width:${Math.max(2, v(p) / mx * 100)}%;background:var(${col})"></i></span><span class="tnum">${f(p)}</span></li>`).join('')}</ol>`; };
-  body('top').innerHTML = top ? `<div class="tops2"><div><div class="label">By CPU</div>${tp(top.cpu, p => p.cpu, p => pct(p.cpu, 1), '--s1')}</div><div><div class="label">By memory</div>${tp(top.mem, p => p.rss, p => bytes(p.rss), '--s7')}</div></div>
+  // tp: one ranked table showing both CPU and memory; the column it is sorted by is the bold one
+  const tp = (title, list, by) => `<table class="tops"><thead><tr><th>${title}</th><th class="${by === 'cpu' ? 'on' : ''}" title="Percent of one core, as top shows it">CPU</th><th class="${by === 'mem' ? 'on' : ''}">Memory</th></tr></thead><tbody>${list.map((p, i) => `<tr title="${esc(p.name)} · ${esc(p.user)} · PID ${p.pid}${p.cmd ? ' · ' + esc(p.cmd) : ''}">
+    <td class="ell"><span class="rk">${i + 1}</span><b>${esc(p.name)}</b> <span class="faint">${esc(p.user)} · ${p.pid}</span></td><td class="tnum${by === 'cpu' ? ' on' : ''}">${pct(p.cpu, 1)}</td><td class="tnum${by === 'mem' ? ' on' : ''}">${bytes(p.rss)}</td></tr>`).join('')}</tbody></table>`;
+  body('top').innerHTML = top ? `<div class="tops2"><div>${tp('By CPU', top.cpu, 'cpu')}</div><div>${tp('By memory', top.mem, 'mem')}</div></div>
     <a class="more" data-go="#proc">Open Processes ${icon('fwd')}</a>` : '';
 }
 
