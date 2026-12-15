@@ -1,18 +1,17 @@
 #!/usr/bin/env bash
-# hsmctl controls the HomeServerManager service that install.sh set up. It uses sudo when not run as root.
+# hsmctl: control the HomeServerManager service. Uses sudo when needed.
 #
-#   hsmctl status          is it running, and the addresses to open
-#   hsmctl start           start it now and at every boot
-#   hsmctl stop            stop it now and do not start it at boot (turn it off)
-#   hsmctl restart         restart it (open terminals close)
-#   hsmctl port 8790       move it to another port, and the firewall with it
-#   hsmctl users           list the Linux users who may sign in
-#   hsmctl users add NAME  let another Linux user sign in (users remove NAME: take one away)
-#   hsmctl config          show the settings file
-#   hsmctl logs [-f]       show the log (-f: keep following it)
-#   hsmctl update          pull the newest source with git and run install.sh again (run as your normal user)
-#   hsmctl version         show the installed version
-#   hsmctl uninstall       remove the service, program, settings and logs (users' own files are not touched)
+#   hsmctl status          state and addresses
+#   hsmctl start | stop    turn on or off (also at boot)
+#   hsmctl restart         restart (open terminals close)
+#   hsmctl port N          change the port
+#   hsmctl users           list users who can sign in
+#   hsmctl users add NAME  add a user (users remove NAME: remove one)
+#   hsmctl config          show the settings
+#   hsmctl logs [-f]       show the log (-f: follow)
+#   hsmctl update          update from git and reinstall (as your normal user)
+#   hsmctl version         show the version
+#   hsmctl uninstall       remove it (users' files stay)
 set -euo pipefail
 
 NAME=homeservermanager
@@ -23,7 +22,7 @@ LOG="$ROOT/var/log/$NAME/$NAME.log"
 STATE="$ROOT/var/lib/$NAME"
 SUDO=sudo
 [ "$(id -u)" -eq 0 ] || [ -n "$ROOT" ] && SUDO=""
-[ -n "$ROOT" ] && [ "${1:-}" != check-user ] && [ "${1:-}" != firewall ] && echo "note: DESTDIR is set, so hsmctl works on the test files in $ROOT" >&2
+[ -n "$ROOT" ] && [ "${1:-}" != check-user ] && [ "${1:-}" != firewall ] && echo "note: DESTDIR is set: using test files in $ROOT" >&2
 
 say() { printf '\033[1m==> %s\033[0m\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
@@ -36,15 +35,15 @@ check_port() {
 	case "$1" in '' | *[!0-9]*) die "bad port '$1'" ;; esac
 	[ "$1" -ge 1024 ] && [ "$1" -le 65535 ] || die "port must be between 1024 and 65535"
 }
-need_unit() { [ -f "$UNIT" ] && [ -f "$CONF" ] || die "HomeServerManager is not installed (run ./install.sh from its source folder)"; }
+need_unit() { [ -f "$UNIT" ] && [ -f "$CONF" ] || die "HomeServerManager is not installed. Run ./install.sh first."; }
 
 # check_user NAME: dies unless NAME is a normal local Linux user the server accepts. install.sh uses it too.
 check_user() {
 	local uid
-	[[ "$1" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || die "bad user name '$1' (the server takes lower-case letters, digits, _ and -, up to 32)"
+	[[ "$1" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || die "bad user name '$1' (use a-z, 0-9, _ and -, up to 32 characters)"
 	uid=$(awk -F: -v u="$1" '$1 == u { print $3; exit }' /etc/passwd) # /etc/passwd, as the server reads it: no LDAP/SSSD users
-	[ -n "$uid" ] || die "no local Linux user named $1 in /etc/passwd"
-	[ "$uid" -ge 1000 ] && [ "$uid" -ne 65534 ] || die "$1 is a system account (UID $uid); only normal users (UID 1000 and up) can sign in"
+	[ -n "$uid" ] || die "no local Linux user named $1"
+	[ "$uid" -ge 1000 ] && [ "$uid" -ne 65534 ] || die "$1 is a system account (UID $uid). Only UID 1000 and up can sign in."
 }
 
 # apply MESSAGE: restarts the service if it is turned on, so a changed setting takes effect.
@@ -54,7 +53,7 @@ apply() {
 		wait_up "$(unit_port)"
 		say "$1"
 	else
-		say "$1 The service is off; run 'hsmctl start' to start it."
+		say "$1 The service is off. Start it with: hsmctl start"
 	fi
 }
 
@@ -79,19 +78,19 @@ wait_up() {
 		curl -skf "https://127.0.0.1:$1/api/health" >/dev/null && return 0
 		sleep 0.5
 	done
-	die "the service does not answer on port $1; see: hsmctl logs, or journalctl -u $NAME -n 50"
+	die "no answer on port $1. See: hsmctl logs"
 }
 
 urls() {
 	local port fp
 	port=$(unit_port)
-	say "Open one of these on a computer in the same network, and sign in with your Linux user name and password:"
+	say "Open on a computer in the same network:"
 	ip -4 -o addr show scope global | awk '$2 !~ /^(docker|br-|veth|virbr|tun|wg|tailscale)/ {split($4, a, "/"); print "    https://" a[1] ":'"$port"'"}'
-	echo "    https://$(hostname).local:$port   (if the computer resolves .local names)"
+	echo "    https://$(hostname).local:$port   (if .local names work)"
 	fp=$($SUDO openssl x509 -in "$STATE/cert.pem" -noout -fingerprint -sha256 2>/dev/null | cut -d= -f2 || true)
-	echo "The browser warns that the certificate is not trusted: the server made it itself. Before you accept, check"
-	echo "that the browser's SHA-256 fingerprint for it matches this one:"
-	echo "    ${fp:-(not made yet, or openssl is missing; see: hsmctl logs | grep fingerprint)}"
+	echo "Sign in with your Linux user name and password."
+	echo "The browser warns about the certificate. Accept it only if its SHA-256 fingerprint is:"
+	echo "    ${fp:-(unknown: see hsmctl logs | grep fingerprint)}"
 }
 
 case "${1:-}" in
@@ -107,7 +106,7 @@ start)
 stop)
 	need_unit
 	$SUDO systemctl disable -q --now "$NAME"
-	say "Stopped. It will not start at boot; run 'hsmctl start' to turn it back on." ;;
+	say "Stopped. It stays off after reboot. Start it with: hsmctl start" ;;
 restart)
 	need_unit
 	$SUDO systemctl restart "$NAME"
@@ -119,11 +118,11 @@ port)
 	check_port "$new"
 	old=$(unit_port)
 	[ "$new" != "$old" ] || { say "Already on port $new."; exit 0; }
-	in_use "$new" && die "port $new is taken by another program"
+	in_use "$new" && die "port $new is in use"
 	conf_set PORT "$new"
 	firewall open "$new" || echo "warning: could not open port $new in the firewall"
 	firewall close "$old"
-	apply "Port changed from $old to $new."
+	apply "Port changed: $old -> $new."
 	if systemctl is-active -q "$NAME"; then urls; fi ;;
 users)
 	need_unit
@@ -137,29 +136,29 @@ users)
 	remove)
 		[[ ",$cur," == *",$name,"* ]] || die "'$name' is not in the list: ${cur//,/ }"
 		new=$(echo ",$cur," | sed "s/,$name,/,/; s/^,//; s/,\$//")
-		[ -n "$new" ] || die "$name is the only user; add another one first" ;;
-	*) die "use: hsmctl users, hsmctl users add NAME, or hsmctl users remove NAME" ;;
+		[ -n "$new" ] || die "$name is the only user. Add another user first." ;;
+	*) die "usage: hsmctl users [add|remove NAME]" ;;
 	esac
 	conf_set USERS "$new"
-	apply "These users can sign in: ${new//,/ }." ;;
+	apply "Users: ${new//,/ }." ;;
 config)
 	need_unit
 	say "$CONF"
 	cat "$CONF"
-	echo "(to change it by hand: sudoedit $CONF, then hsmctl restart)" >&2 ;;
+	echo "(to edit: sudoedit $CONF, then hsmctl restart)" >&2 ;;
 update)
 	need_unit
-	[ "$(id -u)" -ne 0 ] || die "run hsmctl update as your normal user: it builds as you and calls sudo itself"
+	[ "$(id -u)" -ne 0 ] || die "run hsmctl update as your normal user, not root"
 	src=$(conf_get SRC)
-	[ -d "$src/.git" ] || die "no git source folder at '$src'; clone it again and run its install.sh"
-	say "Updating the source in $src"
+	[ -d "$src/.git" ] || die "no git folder at '$src'. Clone the repo again and run install.sh."
+	say "Updating $src"
 	git -C "$src" pull --ff-only
 	exec "$src/install.sh" ;;
 version) need_unit; "$ROOT/usr/local/bin/$NAME" version ;;
 logs)
 	[ -f "$LOG" ] || $SUDO test -f "$LOG" || die "no log yet at $LOG"
 	if [ "${2:-}" = -f ]; then $SUDO tail -n 50 -f "$LOG"; else $SUDO tail -n 200 "$LOG"; fi
-	echo "(older logs: $LOG.1 and so on; the system journal has them too: journalctl -u $NAME)" >&2 ;;
+	echo "(older logs: $LOG.1 ..., or journalctl -u $NAME)" >&2 ;;
 uninstall)
 	port=$(unit_port || true)
 	$SUDO systemctl disable -q --now "$NAME" 2>/dev/null || true
@@ -168,10 +167,10 @@ uninstall)
 	$SUDO rm -rf "$STATE" "$ROOT/var/log/$NAME" "$ROOT/etc/$NAME"
 	$SUDO systemctl daemon-reload || true
 	$SUDO rm -f "$ROOT/usr/local/bin/hsmctl"
-	say "HomeServerManager is removed. Users' files and their ~/.config/$NAME folders were not touched." ;;
+	say "Removed. Users' files were not touched." ;;
 url) need_unit; urls ;;
 firewall) firewall "${2:?open or close}" "${3:?port}" ;; # used by install.sh
 check-user) check_user "${2:-}" ;;                          # used by install.sh
--h | --help | help | "") sed -n '2,15p' "$0" ;;
-*) die "unknown command $1 (try: hsmctl help)" ;;
+-h | --help | help | "") sed -n '2,14s/^# \{0,1\}//p' "$0" ;;
+*) die "unknown command $1 (see hsmctl help)" ;;
 esac
