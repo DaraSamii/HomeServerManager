@@ -35,6 +35,8 @@
 .lockcard{max-width:440px;align-items:center;text-align:center;padding:32px 30px;gap:12px}
 .lockic{width:72px;height:72px;border-radius:22px;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,var(--accent),color-mix(in srgb,var(--accent) 55%,#000))}
 .lockcard h2{font-size:var(--fs-xl)}
+.lockcard .input{width:100%}
+.lockcard .err{color:var(--critical)}
 
 /* ---------- charts ---------- */
 .chart{position:relative;height:180px}

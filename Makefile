@@ -1,5 +1,6 @@
 GO ?= go
 BIN := bin/homeservermanager
+ADDR ?= 127.0.0.1:18787
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
 .PHONY: build test run
@@ -9,4 +10,4 @@ test:
 	$(GO) vet ./... && $(GO) test ./...
 	node --no-warnings --test web/proc_test.mjs
 run: build
-	$(BIN) serve
+	$(BIN) serve -addr $(ADDR)

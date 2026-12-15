@@ -6,11 +6,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
 
+	"github.com/DaraSamii/HomeServerManager/internal/auth"
 	"github.com/DaraSamii/HomeServerManager/internal/files"
 	"github.com/DaraSamii/HomeServerManager/internal/metrics"
 	"github.com/DaraSamii/HomeServerManager/internal/term"
@@ -27,16 +29,20 @@ func newTest(t *testing.T) (*httptest.Server, *metrics.Procs) {
 	tm := term.NewManager("/bin/sh")
 	t.Cleanup(tm.CloseAll)
 	srv := httptest.NewServer(New(Deps{Procs: p, Sys: metrics.NewSysReader("/proc"), UID: os.Getuid(), UI: ui,
-		Token: testToken, Dash: metrics.NewCollector("/proc", "/sys", "/etc"), Files: fm, Term: tm, ConfigDir: t.TempDir()}))
+		PasswordFile: filepath.Join(t.TempDir(), "password"), Sessions: testSessions, Cookie: testCookie, Dash: metrics.NewCollector("/proc", "/sys", "/etc"), Files: fm, Term: tm, ConfigDir: t.TempDir()}))
 	t.Cleanup(srv.Close)
 	return srv, p
 }
 
-const testToken = "test-token"
+const testCookie = "hsm_test"
 
-// do sends req with the auth cookie.
+// All test servers share one store, so do can sign every request in with one session.
+var testSessions = auth.NewSessions(time.Hour)
+var testSession = testSessions.New()
+
+// do sends req with the session cookie.
 func do(req *http.Request) *http.Response {
-	req.AddCookie(&http.Cookie{Name: cookieName, Value: testToken})
+	req.AddCookie(&http.Cookie{Name: testCookie, Value: testSession})
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		panic(err)
@@ -116,14 +122,6 @@ func TestSignalEndToEnd(t *testing.T) {
 	res = post(srv, "/api/processes/"+itoa(cmd.Process.Pid)+"/signal", host, "application/json", `{"signal":"KILL"}`)
 	if res.StatusCode != 200 {
 		t.Fatalf("kill: %d", res.StatusCode)
-	}
-}
-
-func TestCheckLoopback(t *testing.T) {
-	for addr, ok := range map[string]bool{"127.0.0.1:1": true, "[::1]:1": true, "localhost:1": true, "0.0.0.0:1": false, ":1": false, "192.168.1.5:1": false} {
-		if (CheckLoopback(addr) == nil) != ok {
-			t.Errorf("%s: want ok=%v", addr, ok)
-		}
 	}
 }
 

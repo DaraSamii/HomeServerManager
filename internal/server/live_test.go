@@ -6,40 +6,83 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
+
+	"github.com/DaraSamii/HomeServerManager/internal/auth"
+	"github.com/DaraSamii/HomeServerManager/internal/metrics"
 )
 
-func TestAuth(t *testing.T) {
-	srv, _ := newTest(t)
-	noRedirect := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+func TestLogin(t *testing.T) {
+	pw := filepath.Join(t.TempDir(), "password")
+	if err := auth.SetPassword(pw, "right password"); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(New(Deps{Procs: metrics.NewProcs("/proc", os.Getuid()), Sys: metrics.NewSysReader("/proc"),
+		UI: fstest.MapFS{"index.html": {Data: []byte("hi")}}, PasswordFile: pw, Sessions: auth.NewSessions(time.Hour), Cookie: "hsm_1"}))
+	defer srv.Close()
+	send := func(path, body string, c *http.Cookie) *http.Response {
+		req, _ := http.NewRequest("POST", srv.URL+path, strings.NewReader(body))
+		req.Header.Set("Origin", srv.URL)
+		req.Header.Set("Content-Type", "application/json")
+		if c != nil {
+			req.AddCookie(c)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	getWith := func(c *http.Cookie) int {
+		req, _ := http.NewRequest("GET", srv.URL+"/api/processes", nil)
+		req.AddCookie(c)
+		res, _ := http.DefaultClient.Do(req)
+		return res.StatusCode
+	}
 
-	if res, _ := http.Get(srv.URL + "/api/processes"); res.StatusCode != 401 {
-		t.Errorf("no cookie: got %d want 401", res.StatusCode)
+	for path, want := range map[string]int{"/api/processes": 401, "/api/health": 200, "/": 200} {
+		if res, _ := http.Get(srv.URL + path); res.StatusCode != want {
+			t.Errorf("GET %s without cookie: %d want %d", path, res.StatusCode, want)
+		}
 	}
-	if res, _ := http.Get(srv.URL + "/api/health"); res.StatusCode != 200 {
-		t.Errorf("health must stay open: %d", res.StatusCode)
+	if res := send("/api/login", `{"password":"wrong"}`, nil); res.StatusCode != 401 || len(res.Cookies()) != 0 {
+		t.Errorf("wrong password: %d %v", res.StatusCode, res.Cookies())
 	}
-	if res, _ := http.Get(srv.URL + "/"); res.StatusCode != 200 {
-		t.Errorf("static UI must load without cookie: %d", res.StatusCode)
-	}
-	if res, _ := noRedirect.Get(srv.URL + "/?token=wrong"); res.StatusCode != 401 {
-		t.Errorf("wrong token: got %d", res.StatusCode)
-	}
-	req, _ := http.NewRequest("GET", srv.URL+"/api/processes", nil)
-	req.AddCookie(&http.Cookie{Name: cookieName, Value: "wrong"})
-	if res, _ := http.DefaultClient.Do(req); res.StatusCode != 401 {
-		t.Errorf("wrong cookie: got %d", res.StatusCode)
-	}
-
-	res, _ := noRedirect.Get(srv.URL + "/?token=" + testToken)
-	if res.StatusCode != 303 || res.Header.Get("Location") != "/" {
-		t.Fatalf("good token: got %d to %q", res.StatusCode, res.Header.Get("Location"))
-	}
+	res := send("/api/login", `{"password":"right password"}`, nil)
 	c := res.Cookies()
-	if len(c) != 1 || c[0].Value != testToken || !c[0].HttpOnly || c[0].SameSite != http.SameSiteStrictMode {
-		t.Fatalf("cookie: %+v", c)
+	if res.StatusCode != 200 || len(c) != 1 || c[0].Name != "hsm_1" || !c[0].HttpOnly || c[0].SameSite != http.SameSiteStrictMode || c[0].Secure {
+		t.Fatalf("login: %d %+v", res.StatusCode, c)
+	}
+	if got := getWith(c[0]); got != 200 {
+		t.Errorf("with session: %d", got)
+	}
+	if got := getWith(&http.Cookie{Name: "hsm_1", Value: "made-up"}); got != 401 {
+		t.Errorf("made-up session: %d", got)
+	}
+	send("/api/logout", "{}", c[0])
+	if got := getWith(c[0]); got != 401 {
+		t.Errorf("after logout: %d", got)
+	}
+
+	for range 4 { // with the first one, 5 wrong passwords from this address
+		send("/api/login", `{"password":"wrong"}`, nil)
+	}
+	if res := send("/api/login", `{"password":"right password"}`, nil); res.StatusCode != 429 {
+		t.Errorf("after 5 failures: %d want 429", res.StatusCode)
+	}
+
+	nopw, _ := newTest(t) // its password file was never written
+	req, _ := http.NewRequest("POST", nopw.URL+"/api/login", strings.NewReader(`{"password":"x"}`))
+	req.Header.Set("Origin", nopw.URL)
+	req.Header.Set("Content-Type", "application/json")
+	if res, _ := http.DefaultClient.Do(req); res.StatusCode != 500 {
+		t.Errorf("no password file: %d want 500", res.StatusCode)
 	}
 }
 

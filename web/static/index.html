@@ -33,11 +33,14 @@
 </div>
 <div id="toasts"></div>
 <div id="unauth" class="overlay" hidden>
-  <div class="glass card lockcard">
+  <form class="glass card lockcard" id="login">
     <div class="lockic"></div>
-    <h2>Open the start-up link</h2>
-    <p class="dim">This browser has no session. Open the link that the server printed when it started; it looks like <span class="mono">http://HOST/?token=…</span></p>
-  </div>
+    <h2>Sign in</h2>
+    <p class="dim">Enter the password that was set with <span class="mono">homeservermanager passwd</span> for this server.</p>
+    <input class="input" type="password" name="password" autocomplete="current-password" aria-label="Password" placeholder="Password" required>
+    <p class="err" role="alert" hidden></p>
+    <button class="btn primary" type="submit">Sign in</button>
+  </form>
 </div>
 <script type="module" src="js/main.js"></script>
 </body>

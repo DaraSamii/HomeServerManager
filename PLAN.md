@@ -21,6 +21,17 @@ The main risk is security: the app gives a shell and file access over HTTP. Whoe
 
 (Earlier decisions "run as Dara's login user" and "several app users, one Linux user" are replaced by the PAM model in section 3.)
 
+## M1 login: what was built instead of PAM (2026-12-15, issue #7)
+
+The PAM broker of sections 2, 3 and 5 was not built. Where those sections disagree with this one, this one holds.
+
+- **One instance per Linux user.** Each user runs `./install.sh` in their own account. It builds the binary into `~/.local/bin`, installs a systemd **user** service (`homeservermanager.service`, lingering on) on that user's own port (8787 or the next free one), and needs no root except to open the firewall port. There is no root broker and no worker spawning; the server already runs with exactly that user's access.
+- **App password, not the Linux password.** `homeservermanager passwd` stores a PBKDF2-SHA256 hash (600,000 iterations) in `~/.config/homeservermanager/password` (mode 0600). Reasons: no cgo or libpam headers, and a web brute-force attempt cannot lock the real Linux account through faillock.
+- **Sessions:** random token in cookie `hsm_<port>` (HttpOnly, Secure on HTTPS, SameSite=Strict). The cookie has no Max-Age, so it ends when the browser closes; the server forgets a session after 7 days at most. Sessions live in memory (a restart signs everyone out). Login is rate limited: 5 tries per client IP and 20 in all per 15 minutes; a try counts from the moment it starts, and a correct password gives it back.
+- **Network:** loopback gets plain HTTP for development; any other listen address gets a self-signed certificate (TLS 1.2+, valid 5 years) made on first start for the machine's hostnames and addresses. There is no `--insecure-http` flag and no `config.json`, so no extra subnets; `install.sh` opens the port in firewalld or ufw itself (with sudo) instead of only printing the command. Requests from outside loopback, private and link-local ranges are refused, and an unknown Host header gets 421 (DNS rebinding).
+- **Not done from section 3:** TOTP, CSRF token header (SameSite=Strict and the Host/Origin checks are the defence), audit log, admin role. Browsers do not separate cookies by port, so another HTTPS service on the same host is in the same cookie scope.
+- `install.sh` sits in the repo root, not `deploy/`; the `deploy/` units of section 5 do not exist.
+
 ## Unchecked facts in this plan
 
 These library and platform facts come from memory. Nobody has checked them for this plan. Each must be checked at the milestone that uses it, before code depends on it.
@@ -93,7 +104,7 @@ Dara asked for everything CasaOS does. Sources read on 2026-12-14: the README of
 | Users (UserService) | repo `CasaOS-UserService` | Linux accounts via PAM (section 3) | M1 |
 | Server name, port, proxy settings | routes `/server-info /port /proxy` | Settings | M5 |
 
-Licensing and naming: CasaOS is Apache-2.0 and this project is GPL-3.0. No CasaOS code or UI assets are copied. The README says plainly that the project is not affiliated with CasaOS or IceWhale and does not use their logo.
+Licensing and naming: CasaOS is Apache-2.0 and this project is GPL-3.0. No CasaOS code or UI assets are copied. The project does not use the CasaOS name, logo or assets in its UI.
 
 ---
 
@@ -233,6 +244,8 @@ Threat: anyone on the LAN who learns Dara's or Parsa's Linux password can run co
 - SMART needs root: broker-side helper `smartctl -j -a` for known `/dev/` names only, called by web through the broker. Alternative: sudoers rule. Decide at M2 (Q5).
 
 ### 3.2 Network
+
+(Superseded where it differs: see "M1 login" at the top for the certificate lifetime, the missing `--insecure-http` flag and `config.json`, and the firewall step.)
 - Default bind: `127.0.0.1:8787` on a fresh install. The install script asks "Listen on the local network?"; yes sets the bind to a LAN address (not `0.0.0.0` by default, so a second network card or VPN does not accidentally expose it).
 - **Source-IP check on every request and WebSocket**: allowed are loopback, RFC 1918 ranges (10/8, 172.16/12, 192.168/16), IPv4 link-local, IPv6 ULA (fc00::/7) and link-local, plus extra subnets in `config.json`. Anything else gets the connection closed before TLS handshake output or a 403. This is a second line behind the router and the firewall; the install script also prints the `ufw` command that limits the port to the LAN subnet but does not run it. A router that forwards the port from the internet to the server would still arrive from a public IP and be refused. Not checked: behaviour when the server sits behind a NAT64 or a reverse proxy (the proxy's IP would be private).
 - Wi-Fi vs wired: the server cannot tell them apart and does not try. "Local Wi-Fi only" means "local network only".
