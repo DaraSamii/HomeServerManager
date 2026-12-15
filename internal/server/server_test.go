@@ -11,16 +11,42 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/DaraSamii/HomeServerManager/internal/files"
 	"github.com/DaraSamii/HomeServerManager/internal/metrics"
+	"github.com/DaraSamii/HomeServerManager/internal/term"
 )
 
 func newTest(t *testing.T) (*httptest.Server, *metrics.Procs) {
 	p := metrics.NewProcs("/proc", os.Getuid())
 	p.Sample(time.Now())
 	ui := fstest.MapFS{"index.html": {Data: []byte("<h1>hi</h1>")}}
-	srv := httptest.NewServer(New(Deps{Procs: p, Sys: metrics.NewSysReader("/proc"), UID: os.Getuid(), UI: ui}))
+	fm, err := files.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tm := term.NewManager("/bin/sh")
+	t.Cleanup(tm.CloseAll)
+	srv := httptest.NewServer(New(Deps{Procs: p, Sys: metrics.NewSysReader("/proc"), UID: os.Getuid(), UI: ui,
+		Token: testToken, Dash: metrics.NewCollector("/proc", "/sys", "/etc"), Files: fm, Term: tm}))
 	t.Cleanup(srv.Close)
 	return srv, p
+}
+
+const testToken = "test-token"
+
+// do sends req with the auth cookie.
+func do(req *http.Request) *http.Response {
+	req.AddCookie(&http.Cookie{Name: cookieName, Value: testToken})
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		panic(err)
+	}
+	return res
+}
+
+func get(srv *httptest.Server, path string) *http.Response {
+	req, _ := http.NewRequest("GET", srv.URL+path, nil)
+	return do(req)
 }
 
 func post(srv *httptest.Server, path, origin, ctype, body string) *http.Response {
@@ -29,16 +55,12 @@ func post(srv *httptest.Server, path, origin, ctype, body string) *http.Response
 		req.Header.Set("Origin", origin)
 	}
 	req.Header.Set("Content-Type", ctype)
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		panic(err)
-	}
-	return res
+	return do(req)
 }
 
 func TestListIncludesSelfAndHeaders(t *testing.T) {
 	srv, _ := newTest(t)
-	res, _ := http.Get(srv.URL + "/api/processes")
+	res := get(srv, "/api/processes")
 	var out struct {
 		Procs []metrics.Proc
 		UID   int

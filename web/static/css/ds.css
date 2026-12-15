@@ -1,0 +1,199 @@
+/* Design system: tokens and shared components. Tab layouts live in app.css. */
+:root{
+  --r-s:8px;--r-m:12px;--r-l:16px;--r-xl:24px;
+  --fs-xs:12px;--fs-sm:13px;--fs-md:15px;--fs-lg:17px;--fs-xl:22px;--fs-2xl:28px;
+  --ease:cubic-bezier(.2,.8,.2,1);--t1:120ms;--t2:200ms;--t3:320ms;
+  --accent:#0a84ff;
+  /* set from Settings */
+  --bg-blur:0px;--bg-dim:.2;--panel-a:.55;--panel-blur:24px;
+  /* reserved status colours, never used for a data series */
+  --good:#0aac23;--warning:#fbb315;--serious:#f18a59;--critical:#dc3c3d;
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Segoe UI",system-ui,sans-serif;
+  --mono:ui-monospace,"SF Mono","JetBrains Mono","Cascadia Code","Fira Code",Menlo,monospace;
+}
+/* Dark is the default theme; light overrides it. */
+:root,[data-theme=dark]{
+  color-scheme:dark;
+  --panel-rgb:24 24 32;--bar-rgb:30 30 40;
+  --text:#f5f5f7;--text-2:rgba(235,235,245,.64);--text-3:rgba(235,235,245,.40);
+  --line:rgba(255,255,255,.12);--line-2:rgba(255,255,255,.20);
+  --fill:rgba(255,255,255,.07);--fill-2:rgba(255,255,255,.12);--fill-3:rgba(255,255,255,.18);
+  --hi:rgba(255,255,255,.16);--shadow:0 12px 40px rgba(0,0,0,.35);
+  --menu:rgba(40,40,52,.86);--solid:#1d1d26;
+  --s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;--s7:#9887ef;--s8:#eb6263;
+}
+[data-theme=light]{
+  color-scheme:light;
+  --panel-rgb:250 250 252;--bar-rgb:255 255 255;
+  --text:#1d1d1f;--text-2:rgba(60,60,67,.72);--text-3:rgba(60,60,67,.46);
+  --line:rgba(0,0,0,.10);--line-2:rgba(0,0,0,.18);
+  --fill:rgba(0,0,0,.045);--fill-2:rgba(0,0,0,.08);--fill-3:rgba(0,0,0,.12);
+  --hi:rgba(255,255,255,.7);--shadow:0 12px 40px rgba(0,0,0,.14);
+  --menu:rgba(250,250,252,.9);--solid:#f2f2f5;
+  --s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--s6:#008a17;--s7:#6a4ce2;--s8:#ec4647;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font:var(--fs-sm)/1.45 var(--font);color:var(--text);background:#111;overflow:hidden;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+::selection{background:color-mix(in srgb,var(--accent) 40%,transparent)}
+.num,.tnum{font-variant-numeric:tabular-nums}
+.dim{color:var(--text-2)}.faint{color:var(--text-3)}
+.mono{font-family:var(--mono)}
+[hidden]{display:none!important}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:var(--fill-3);border-radius:10px;border:2px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-track{background:transparent}
+
+/* Wallpaper sits in its own fixed layer so filters on it do not break backdrop-filter on the panels. */
+#wall{position:fixed;inset:-60px;z-index:-2;background-size:cover;background-position:center;
+  filter:blur(var(--bg-blur)) saturate(1.1);transition:filter var(--t3) var(--ease)}
+#dim{position:fixed;inset:0;z-index:-1;background:rgba(0,0,0,var(--bg-dim));pointer-events:none}
+
+/* Glass: three thicknesses. The navigation bar is thick glass; content panels are regular. */
+.glass{background:rgb(var(--panel-rgb)/var(--panel-a));
+  -webkit-backdrop-filter:blur(var(--panel-blur)) saturate(170%);backdrop-filter:blur(var(--panel-blur)) saturate(170%);
+  border:1px solid var(--line);border-radius:var(--r-xl);box-shadow:var(--shadow),inset 0 1px 0 var(--hi)}
+.glass-thick{background:rgb(var(--bar-rgb)/calc(var(--panel-a) * .8 + .1));
+  -webkit-backdrop-filter:blur(40px) saturate(180%);backdrop-filter:blur(40px) saturate(180%);
+  border:1px solid var(--line);box-shadow:var(--shadow),inset 0 1px 0 var(--hi)}
+.flat{background:var(--fill);border-radius:var(--r-m)}
+/* Reduce transparency: solid surfaces, no blur. Follows the OS unless set in Settings. */
+html.solid .glass,html.solid .glass-thick{background:var(--solid);-webkit-backdrop-filter:none;backdrop-filter:none}
+html.solid .menu,html.solid dialog,html.solid .toast{background:var(--solid);-webkit-backdrop-filter:none;backdrop-filter:none}
+@media (prefers-reduced-transparency:reduce){
+  html:not(.glassy) .glass,html:not(.glassy) .glass-thick,html:not(.glassy) .menu,html:not(.glassy) dialog{background:var(--solid);backdrop-filter:none;-webkit-backdrop-filter:none}
+}
+html.still *,html.still *::before,html.still *::after{transition:none!important;animation:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:1ms!important;animation-duration:1ms!important}}
+
+/* Icons */
+.ic{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:-3px}
+.ic.lg{width:20px;height:20px}.ic.xl{width:40px;height:40px;stroke-width:1.4}
+
+/* Buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:30px;padding:0 12px;border-radius:var(--r-s);
+  border:1px solid var(--line);background:var(--fill);cursor:pointer;white-space:nowrap;user-select:none;
+  transition:background var(--t1) var(--ease),transform var(--t1) var(--ease),border-color var(--t1)}
+.btn:hover:not(:disabled){background:var(--fill-2)}
+.btn:active:not(:disabled){transform:scale(.97)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.primary{background:var(--accent);border-color:transparent;color:#fff;box-shadow:0 2px 10px color-mix(in srgb,var(--accent) 40%,transparent)}
+.btn.primary:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 86%,#fff)}
+.btn.danger{color:var(--critical);border-color:color-mix(in srgb,var(--critical) 50%,transparent)}
+.btn.danger.solid-danger,.btn.danger:hover:not(:disabled){background:var(--critical);color:#fff}
+.btn.ghost{background:transparent;border-color:transparent}
+.btn.ghost:hover:not(:disabled){background:var(--fill-2)}
+.btn.icon{width:30px;padding:0}
+.btn.on{background:color-mix(in srgb,var(--accent) 22%,transparent);border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
+.btn .kbd{margin-left:4px}
+
+/* Segmented control */
+.seg{display:inline-flex;padding:2px;gap:2px;border-radius:calc(var(--r-s) + 2px);background:var(--fill);border:1px solid var(--line)}
+.seg button{border:0;background:transparent;height:26px;padding:0 12px;border-radius:var(--r-s);cursor:pointer;color:var(--text-2);
+  display:inline-flex;align-items:center;gap:6px;transition:background var(--t2) var(--ease),color var(--t2)}
+.seg button:hover{color:var(--text)}
+.seg button.on{background:var(--fill-3);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.2)}
+
+/* Fields */
+.input,select.input{height:30px;padding:0 10px;border-radius:var(--r-s);border:1px solid var(--line);background:var(--fill);outline:none;min-width:0;
+  transition:border-color var(--t1),box-shadow var(--t1)}
+.input:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
+select.input option{background:var(--solid);color:var(--text)}
+.search{position:relative;display:inline-flex;align-items:center}
+.search .ic{position:absolute;left:9px;color:var(--text-3);pointer-events:none}
+.search .input{padding-left:30px}
+.switch{appearance:none;width:36px;height:22px;border-radius:11px;background:var(--fill-3);position:relative;cursor:pointer;flex:none;
+  transition:background var(--t2) var(--ease)}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);
+  transition:transform var(--t2) var(--ease)}
+.switch:checked{background:var(--good)}
+.switch:checked::after{transform:translateX(14px)}
+input[type=range]{accent-color:var(--accent);width:100%}
+input[type=checkbox]:not(.switch){accent-color:var(--accent);width:15px;height:15px}
+.kbd{font:11px/1 var(--mono);padding:2px 5px;border-radius:4px;border:1px solid var(--line-2);color:var(--text-3)}
+
+/* Cards */
+.card{display:flex;flex-direction:column;min-width:0;padding:14px 16px;gap:10px}
+.card-h{display:flex;align-items:center;gap:8px;min-height:24px}
+.card-h h3{font-size:var(--fs-sm);font-weight:600;letter-spacing:.1px;display:flex;align-items:center;gap:8px}
+.card-h h3 .ic{color:var(--text-2)}
+.card-h .sp{flex:1}
+.card-h .fold{transition:transform var(--t2) var(--ease)}
+.card.folded .fold{transform:rotate(-90deg)}
+.card.folded>.card-b{display:none}
+.card-b{min-width:0}
+.label{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--text-3)}
+
+/* Meter and status */
+.meter{height:6px;border-radius:3px;background:var(--fill-2);overflow:hidden}
+.meter>i{display:block;height:100%;border-radius:3px;background:var(--accent);transition:width var(--t3) var(--ease)}
+.meter>i.warning{background:var(--warning)}.meter>i.critical{background:var(--critical)}.meter>i.serious{background:var(--serious)}
+.badge{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:10px;font-size:11px;font-weight:600;background:var(--fill-2);color:var(--text-2)}
+.badge .ic{width:12px;height:12px;vertical-align:0}
+.badge.good .ic{color:var(--good)}.badge.warning .ic{color:var(--warning)}.badge.serious .ic{color:var(--serious)}.badge.critical .ic{color:var(--critical)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none}
+
+/* Floating menu: opens from its trigger point */
+.menu{position:fixed;z-index:50;min-width:200px;max-width:320px;max-height:80vh;overflow:auto;padding:5px;border-radius:var(--r-m);
+  background:var(--menu);-webkit-backdrop-filter:blur(30px) saturate(180%);backdrop-filter:blur(30px) saturate(180%);
+  border:1px solid var(--line-2);box-shadow:0 16px 48px rgba(0,0,0,.4),inset 0 1px 0 var(--hi);
+  animation:pop var(--t2) var(--ease)}
+@keyframes pop{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+.menu .mi{display:flex;align-items:center;gap:10px;width:100%;height:30px;padding:0 10px;border:0;border-radius:6px;background:none;text-align:left;cursor:pointer;white-space:nowrap}
+.menu .mi .k{margin-left:auto;padding-left:16px;color:var(--text-3);font-size:11px;font-family:var(--mono)}
+.menu .mi .ic{color:var(--text-2)}
+.menu .mi:hover,.menu .mi.act{background:var(--accent);color:#fff}
+.menu .mi:hover .ic,.menu .mi.act .ic,.menu .mi:hover .k,.menu .mi.act .k{color:#fff}
+.menu .mi.danger{color:var(--critical)}.menu .mi.danger .ic{color:var(--critical)}
+.menu .mi.danger:hover,.menu .mi.danger.act{background:var(--critical);color:#fff}
+.menu .mi:disabled{opacity:.4;pointer-events:none}
+.menu .mi .chk{width:16px;text-align:center;color:var(--accent)}
+.menu .mi:hover .chk,.menu .mi.act .chk{color:#fff}
+.menu hr{border:0;border-top:1px solid var(--line);margin:4px 6px}
+.menu .mh{padding:6px 10px 2px;font-size:11px;color:var(--text-3);font-weight:600}
+
+/* Dialogs */
+dialog{margin:auto;border:1px solid var(--line-2);border-radius:var(--r-l);color:var(--text);padding:20px;min-width:340px;max-width:min(560px,92vw);
+  background:var(--menu);-webkit-backdrop-filter:blur(40px) saturate(180%);backdrop-filter:blur(40px) saturate(180%);box-shadow:0 24px 70px rgba(0,0,0,.5)}
+dialog[open]{animation:pop var(--t2) var(--ease)}
+dialog::backdrop{background:rgba(0,0,0,.35)}
+dialog h2{font-size:var(--fs-lg);margin-bottom:6px}
+dialog p{color:var(--text-2);margin-bottom:12px;overflow-wrap:anywhere}
+dialog .input{width:100%;margin-bottom:14px}
+dialog .acts{display:flex;justify-content:flex-end;gap:8px}
+
+/* Toasts */
+#toasts{position:fixed;right:18px;bottom:18px;z-index:60;display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none}
+.toast{pointer-events:auto;display:flex;align-items:center;gap:10px;min-width:260px;max-width:420px;padding:10px 14px;border-radius:var(--r-m);
+  background:var(--menu);-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px);border:1px solid var(--line-2);box-shadow:var(--shadow);
+  animation:slide var(--t3) var(--ease)}
+.toast.out{opacity:0;transform:translateY(8px);transition:all var(--t2) var(--ease)}
+.toast .ic{color:var(--accent)}.toast.error .ic{color:var(--critical)}.toast.ok .ic{color:var(--good)}
+.toast .msg{flex:1;overflow-wrap:anywhere}
+@keyframes slide{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+
+/* Tables */
+.table{width:100%;border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
+.table th{position:sticky;top:0;z-index:1;text-align:left;font-weight:600;font-size:var(--fs-xs);color:var(--text-2);padding:7px 10px;white-space:nowrap;
+  cursor:pointer;user-select:none;background:rgb(var(--panel-rgb)/.92);border-bottom:1px solid var(--line)}
+.table th:hover{color:var(--text)}
+.table th .ic{width:12px;height:12px;vertical-align:-1px}
+.table td{padding:5px 10px;white-space:nowrap;max-width:440px;overflow:hidden;text-overflow:ellipsis}
+.table tbody tr{transition:background var(--t1)}
+.table tbody tr:hover{background:var(--fill)}
+.table tbody tr.sel,.table tbody tr.sel:hover{background:color-mix(in srgb,var(--accent) 32%,transparent)}
+.table td.r,.table th.r{text-align:right}
+
+/* Tooltip used by charts */
+.tip{position:fixed;z-index:70;pointer-events:none;padding:8px 10px;border-radius:var(--r-s);font-size:var(--fs-xs);
+  background:var(--menu);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border:1px solid var(--line-2);box-shadow:var(--shadow);min-width:140px}
+.tip .t{color:var(--text-2);margin-bottom:4px}
+.tip .row{display:flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
+.tip .row b{margin-left:auto;padding-left:12px;font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:var(--fs-xs);color:var(--text-2)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+.legend i{width:10px;height:3px;border-radius:2px}
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--text-3);padding:40px 10px;text-align:center}

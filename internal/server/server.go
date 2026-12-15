@@ -2,6 +2,7 @@
 package server
 
 import (
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -9,8 +10,11 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 
+	"github.com/DaraSamii/HomeServerManager/internal/files"
 	"github.com/DaraSamii/HomeServerManager/internal/metrics"
+	"github.com/DaraSamii/HomeServerManager/internal/term"
 )
 
 // Deps are the data sources the handlers read.
@@ -19,6 +23,11 @@ type Deps struct {
 	Sys   *metrics.SysReader
 	UID   int
 	UI    fs.FS
+	// Token is the start-up secret; the page trades ?token= for a cookie. shortcut: one shared secret, replace with PAM login in M1.
+	Token string
+	Dash  *metrics.Collector
+	Files *files.Files
+	Term  *term.Manager
 }
 
 // New builds the handler tree.
@@ -41,15 +50,55 @@ func New(d Deps) http.Handler {
 			reply(w, d.Procs.Renice(pid, in.Nice))
 		}
 	})
+	if d.Dash != nil {
+		mux.HandleFunc("GET /api/dashboard", func(w http.ResponseWriter, r *http.Request) {
+			since, _ := strconv.ParseInt(r.URL.Query().Get("since"), 10, 64)
+			writeJSON(w, 200, map[string]any{"now": d.Dash.Snapshot(), "history": d.Dash.History(since), "top": metrics.Top(d.Procs.Snapshot(), 5)})
+		})
+	}
+	if d.Files != nil {
+		filesRoutes(mux, d.Files)
+	}
+	if d.Term != nil && d.Files != nil {
+		termRoutes(mux, d.Term, d.Files.Home)
+	}
 	mux.Handle("/", http.FileServerFS(d.UI))
-	return secure(mux)
+	return secure(auth(d.Token, mux))
+}
+
+const cookieName = "hsm_token"
+
+// auth trades a correct ?token= for an HttpOnly cookie and requires that cookie on every API route but health.
+// The static UI files hold no data, so they load without it and show a "use the start-up link" notice on 401.
+func auth(token string, next http.Handler) http.Handler {
+	ok := func(v string) bool { return token != "" && subtle.ConstantTimeCompare([]byte(v), []byte(token)) == 1 }
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if q := r.URL.Query().Get("token"); q != "" && r.Method == http.MethodGet {
+			if !ok(q) {
+				http.Error(w, "wrong token", http.StatusUnauthorized)
+				return
+			}
+			http.SetCookie(w, &http.Cookie{Name: cookieName, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+			http.Redirect(w, r, r.URL.Path, http.StatusSeeOther) // drop the token from the address bar and history
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/api/") && r.URL.Path != "/api/health" {
+			c, err := r.Cookie(cookieName)
+			if err != nil || !ok(c.Value) {
+				writeJSON(w, 401, map[string]string{"error": "open the link the server printed at start-up"})
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // secure adds headers and the CSRF guard: a state-changing request must be JSON and come from the page's own origin.
 func secure(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'self'")
+		// Scripts load only from this server. Inline styles are allowed because xterm.js injects <style> elements.
+		h.Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Cache-Control", "no-store")
@@ -59,11 +108,16 @@ func secure(next http.Handler) http.Handler {
 				writeJSON(w, 403, map[string]string{"error": "bad origin"})
 				return
 			}
-			if r.Header.Get("Content-Type") != "application/json" {
-				writeJSON(w, 415, map[string]string{"error": "content-type must be application/json"})
+			want := "application/json"
+			if r.Method == http.MethodPut && (r.URL.Path == "/api/files/upload" || r.URL.Path == "/api/files/save") {
+				want = "application/octet-stream" // a raw file body; upload size is limited by the disk, save by its handler
+			} else {
+				r.Body = http.MaxBytesReader(w, r.Body, 64<<10) // room for a terminal paste or a long path list
+			}
+			if r.Header.Get("Content-Type") != want {
+				writeJSON(w, 415, map[string]string{"error": "content-type must be " + want})
 				return
 			}
-			r.Body = http.MaxBytesReader(w, r.Body, 1024)
 		}
 		next.ServeHTTP(w, r)
 	})

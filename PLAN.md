@@ -1,6 +1,6 @@
 # HomeServerManager: implementation plan (v0.1)
 
-Status: draft for Dara's review. No code exists yet. Written 2026-12-14.
+Status: draft for Dara's review, written 2026-12-14. Code now exists for M0 and early M2-M4; see the status notes under section 7.
 
 HomeServerManager is a web UI for one Debian/Ubuntu home server. It has four areas: a live dashboard, a file manager, a browser terminal and settings. One Go binary serves the API and the embedded web UI and runs as a systemd service. License: GPL-3.0.
 
@@ -545,6 +545,12 @@ Repo, `go.mod`, Makefile, Svelte+Vite hello page embedded in the binary, `versio
 Done when: `make build-all` produces two binaries; amd64 one serves the page on 127.0.0.1:8787; CI passes.
 
 **M0 status (2026-12-14):** partly done on `feat/processes-tab`. Deviations from the text above: the embedded UI is plain HTML/CSS/JS in `web/static` (Svelte is decided at M2); no unit file, CI or `make build-all` yet; the server refuses any non-loopback listen address because there is no login until M1; processes are read by the server's own Linux user, not per-user workers, so "All processes" lists everyone (names, PIDs, CPU, memory) but command lines and actions are limited to the server's user. Real per-user isolation arrives with the M1 broker.
+
+**Live tabs status (2026-12-14, branch `feat/live-tabs`):** early versions of M2-M4 run on loopback as the server's own user, behind a one-time token printed at start (cookie `hsm_token`), until M1 brings the login.
+- Dashboard (`internal/metrics/system.go`, `web/static/js/dash.js`): cards on a 12-column grid (`w3`...`w12`, wide cards span 12 below 1200 px). Battery reads `energy_now/full/full_design`, `cycle_count` and Mains `online`; `charge_*` batteries show no Wh. Sensors are grouped by driver name (CPU, Storage, GPU, Wi-Fi, Board, then any other chip) and coloured from good to critical by the sensor's own crit value (fallback 95 °C). History lives in memory only.
+- Files (`internal/files`, `web/static/js/files.js`): an `os.Root` on the home folder, trash, operations, upload/download, quick look, copy-path button, and a text editor (`editor.js`; save via `PUT /api/files/save?path=&mtime=` returns 409 on a stale mtime, 4 MiB cap, atomic rename).
+- Terminal (`internal/term`, `web/static/js/term.js`): PTY sessions streamed over SSE, xterm.js 6.0.0 with fit and web-links add-ons vendored in `web/static/vendor` (MIT, versions in `VERSIONS`). xterm.js needs `style-src 'unsafe-inline'` in the CSP.
+- Still plain JS, not Svelte; the Svelte decision waits for M2 proper. Not done: rubber-band selection, folder drag-upload, a JS test harness, phone layout check.
 
 **M1: login, broker, security base (L)**
 Config JSON, allowlist, `netguard`, broker with PAM and worker start, web-to-broker socket, login page, sessions, CSRF, Origin checks, rate limit, audit log, security headers, bind/TLS rules with self-signed cert, route-table test, two-user isolation test in a container. Check the M1 rows of the top table, and try the PAM binding and cgo build first (Q16), before writing the rest.

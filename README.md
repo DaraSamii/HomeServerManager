@@ -2,13 +2,25 @@
 
 A planned web UI for a Debian/Ubuntu home server: a glass-style dashboard, a file manager, a process monitor, a browser terminal and settings. Two people, Dara and Parsa, sign in with their own Linux accounts on the local network and see only their own files.
 
-## Status: plan, mockups, and one working tab (Processes)
+## Status: all five tabs work on one machine, with no login yet
 
-The Processes tab is real code: a Go server reads `/proc` every 2 s and a plain HTML/JS page shows the table (search, tree view, sortable columns, Terminate/Kill/Stop/Continue/Hang Up/Interrupt, nice). **There is no login yet, so the server refuses to listen on anything but loopback.** It only controls processes of the Linux user that runs it. The KDE System Monitor feature list was written from memory. Tested: Go unit tests (`make test`) and a manual run in Chrome on Fedora; not tested on Debian/Ubuntu or arm64.
+A Go server with the UI embedded in the binary (plain HTML/CSS/JS in `web/static`) serves these tabs:
+
+- **Dashboard:** live cards for CPU, memory, power and battery, sensors grouped by device with heat colours, storage, network interfaces and top processes, plus history charts. The history is kept in server memory, so it starts empty after every restart.
+- **Processes:** a live table with search, tree view, sortable columns, signals and nice.
+- **Files:** a file manager for the server user's home folder, with trash, rename, copy and move, upload and download, quick look, a copy-path button and a text editor (find and replace, CRLF kept on save, a conflict check when the file changed on disk).
+- **Terminal:** a full shell, run as the server user, in xterm.js 6.0.0 (vendored under MIT in `web/static/vendor`).
+- **Settings:** appearance, dashboard, files and terminal options, stored in the browser.
+
+**There is no login yet (M1).** The server prints a one-time token URL at start and refuses to listen on anything but loopback. Anyone who has the token gets a shell as the server user.
+
+Tested: Go unit tests (`make test`, also with `-race`) and manual runs in Chrome on Fedora 44 (x86_64). Not tested: Debian/Ubuntu, arm64, Firefox, Safari or phones. The KDE System Monitor and Dolphin feature lists were written from memory.
 
 ```
-make run        # serves http://127.0.0.1:8787/#proc
+make run        # prints http://127.0.0.1:8787/?token=...
 ```
+
+Static files are embedded with `go:embed`, so rebuild after every change under `web/static`.
 
 - [`PLAN.md`](PLAN.md): goals, architecture, security model, milestones, open questions.
 - [`docs/mockups/`](docs/mockups): a static HTML mockup (`index.html`) and screenshots. All numbers in it are made up.
@@ -20,7 +32,11 @@ make run        # serves http://127.0.0.1:8787/#proc
 
 ## What is not checked yet
 
-- Nothing has been built, run on a server or tested. The mockup was only looked at in headless Firefox screenshots.
+- Nothing has run on the home server yet. The mockup in `docs/mockups` was only looked at in headless Firefox screenshots.
+- The trash layout (`~/.local/share/Trash`) was written from memory and not checked against the freedesktop.org trash specification. The keyboard shortcuts were chosen to feel like Dolphin's and were not checked against KDE's.
+- Sensor groups (CPU, Storage, Wi-Fi, Board) are matched by common Linux driver names and were only seen on one laptop. Battery energy and health read `energy_*` files only; batteries that report `charge_*` show no Wh.
+- The text editor refuses files over 4 MiB and binary files, cannot save through a symbolic link, and opens non-UTF-8 files read-only.
+- The Content-Security-Policy allows inline styles (`style-src 'unsafe-inline'`), which xterm.js needs.
 - Library facts in the plan (`os.Root`, `coder/websocket` origin check, a Go PAM binding, gopsutil without cgo, `smartctl -j`, `creack/pty`, `backdrop-filter` support) are written from memory. `PLAN.md` lists each one with the milestone where it gets checked.
 - The CasaOS comparison in `PLAN.md` section 1b comes from CasaOS's public README, its two OpenAPI files and its route file names on GitHub. The source code and a running CasaOS were not read, so entries marked "name only" are guesses. Compatibility with CasaOS app manifests is not claimed.
 - The plan makes no claim to follow any standard or specification.
