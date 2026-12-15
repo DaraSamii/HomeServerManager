@@ -15,12 +15,13 @@ for (const a of $$('#tabs a')) { const [label, ic] = TABS[a.hash.slice(1)]; a.in
 const started = new Set();
 let cur = null;
 function route() {
-  const h = TABS[location.hash.slice(1)] ? location.hash.slice(1) : 'dash';
   // A view transition cross-fades page snapshots, so the glass blur stays on during the fade.
-  if (!cur || !document.startViewTransition || h === cur) swap(h);
-  else document.startViewTransition(() => swap(h));
+  if (!cur || !document.startViewTransition || document.documentElement.classList.contains('still')) swap();
+  else document.startViewTransition(swap);
 }
-function swap(h) {
+function swap() {
+  // Read the hash now, not when route() ran: a quick A->B->A must end on A.
+  const h = TABS[location.hash.slice(1)] ? location.hash.slice(1) : 'dash';
   if (h === cur) return;
   closeMenu();
   if (cur) { TABS[cur][2].hide?.(); $('#' + cur).hidden = true; }
