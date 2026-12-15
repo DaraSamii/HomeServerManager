@@ -10,19 +10,23 @@
 .logo .ic{width:17px;height:17px}
 .tabs{margin:0 auto;border-radius:12px;padding:3px}
 .seg a{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 14px;border-radius:9px;color:var(--text-2);text-decoration:none;font-weight:500;
-  transition:background var(--t2) var(--ease),color var(--t2)}
+  transition:color var(--t2)}
 .seg a:hover{color:var(--text)}
-.seg a.on{background:var(--fill-3);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.2),inset 0 1px 0 var(--hi)}
+.seg a.on{color:var(--text)}
+.tabs{position:relative}
+.tabs a{position:relative}
+/* Same timing as SLIDE in main.js, so the pill and the views move together. */
+.tabs .pill{position:absolute;top:3px;left:0;height:32px;border-radius:9px;background:var(--fill-3);box-shadow:0 1px 3px rgba(0,0,0,.2),inset 0 1px 0 var(--hi)}
+.tabs .pill.ready{transition:transform 420ms cubic-bezier(.32,.72,0,1),width 420ms cubic-bezier(.32,.72,0,1)}
 .seg a.on .ic{color:var(--accent)}
 .top-r{display:flex;align-items:center;gap:12px;min-width:150px;justify-content:flex-end;padding-right:6px}
 #clock{font-weight:600}
 @media (max-width:900px){.seg a span,.brand>span:last-child,#host{display:none}.brand,.top-r{min-width:0}}
 
 #views{min-height:0;position:relative}
-/* No opacity here: a fading .view would turn off the backdrop blur of the panels inside it. */
-.view{height:100%;min-height:0;animation:slidein var(--t3) var(--ease)}
-@keyframes slidein{from{transform:translateY(6px)}}
-::view-transition-old(root),::view-transition-new(root){animation-duration:var(--t3);animation-timing-function:var(--ease)}
+.view{height:100%;min-height:0}
+/* The view sliding out lies over the one sliding in (main.js route). */
+.view.out{position:absolute;inset:0}
 @keyframes fadein{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .scroll{overflow:auto;overscroll-behavior:contain}
 .sp{flex:1}

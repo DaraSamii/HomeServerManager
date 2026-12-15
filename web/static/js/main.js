@@ -13,25 +13,56 @@ $('.lockic').innerHTML = icon('lock', 'xl');
 for (const a of $$('#tabs a')) { const [label, ic] = TABS[a.hash.slice(1)]; a.innerHTML = icon(ic) + `<span>${label}</span>`; }
 
 const started = new Set();
-let cur = null;
-function route() {
-  // A view transition cross-fades page snapshots, so the glass blur stays on during the fade.
-  if (!cur || !document.startViewTransition || document.documentElement.classList.contains('still')) swap();
-  else document.startViewTransition(swap);
+const ORDER = Object.keys(TABS);
+// Keep in step with the .pill transition in app.css.
+const SLIDE = {duration: 420, easing: 'cubic-bezier(.32,.72,0,1)'};
+const pill = document.createElement('i');
+pill.className = 'pill';
+pill.setAttribute('aria-hidden', 'true');
+$('#tabs').prepend(pill);
+let cur = null, slide = [];
+
+// The pill under the current tab moves with transform and width, so it slides from tab to tab.
+function place() {
+  const a = $('#tabs a.on');
+  if (a) { pill.style.width = a.offsetWidth + 'px'; pill.style.transform = `translateX(${a.offsetLeft}px)`; }
 }
-function swap() {
-  // Read the hash now, not when route() ran: a quick A->B->A must end on A.
+// On a resize (or the first layout) jump into place; the transition is only for tab changes.
+new ResizeObserver(() => { pill.classList.remove('ready'); place(); requestAnimationFrame(() => pill.classList.add('ready')); }).observe($('#tabs'));
+
+// End any running slide at once: only the current view stays shown.
+function settle() {
+  for (const a of slide) a.cancel();
+  slide = [];
+  for (const v of $$('#views > .view')) { v.classList.remove('out'); if (v.id !== cur) v.hidden = true; }
+}
+
+function route() {
   const h = TABS[location.hash.slice(1)] ? location.hash.slice(1) : 'dash';
   if (h === cur) return;
+  // A change during a slide sends the half-arrived view out from where it is now, not from its resting place.
+  const from = slide.length ? getComputedStyle($('#' + cur)).transform : 'none';
+  settle();
   closeMenu();
-  if (cur) { TABS[cur][2].hide?.(); $('#' + cur).hidden = true; }
+  const old = cur;
+  if (old) TABS[old][2].hide?.();
   cur = h;
   for (const a of $$('#tabs a')) { const on = a.hash === '#' + h; a.classList.toggle('on', on); a.setAttribute('aria-current', on ? 'page' : 'false'); }
+  place();
   const el = $('#' + h); el.hidden = false;
   const mod = TABS[h][2];
   if (!started.has(h)) { started.add(h); mod.init(el); }
   mod.show?.();
   document.title = TABS[h][0] + ' · HomeServerManager';
+  if (!old) return;
+  const o = $('#' + old);
+  // WAAPI ignores the CSS reduced-motion rules, so check them here.
+  if (document.documentElement.classList.contains('still') || matchMedia('(prefers-reduced-motion: reduce)').matches) { o.hidden = true; return; }
+  // Transform only: opacity on a view would turn off the backdrop blur of the panels inside it.
+  const dir = ORDER.indexOf(h) > ORDER.indexOf(old) ? 1 : -1, off = d => `translateX(calc(${d} * (100% + 32px)))`;
+  o.hidden = false; o.classList.add('out');
+  slide = [el.animate([{transform: off(dir)}, {transform: 'none'}], SLIDE), o.animate([{transform: from}, {transform: off(-dir)}], SLIDE)];
+  slide[1].onfinish = settle;
 }
 addEventListener('hashchange', route);
 
