@@ -1,4 +1,4 @@
-// Shell: tab router, keyboard shortcuts, clock and the "no session" overlay.
+// Shell: tab router, keyboard shortcuts, clock and the sign-in form.
 import {$, $$, icon, apply, api, on, closeMenu} from './core.js';
 import * as dash from './dash.js';
 import * as proc from './proc.js';
@@ -34,7 +34,24 @@ addEventListener('keydown', e => {
   TABS[cur]?.[2].keys?.(e);
 });
 
-on('unauth', () => { $('#unauth').hidden = false; });
+// Any 401 shows the sign-in form over the page; a good password reloads so every tab starts fresh with the new session.
+on('unauth', () => {
+  if (!$('#unauth').hidden) return;
+  $('#unauth').hidden = false;
+  $('#login input').focus();
+});
+$('#login').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target, err = $('.err', f);
+  f.querySelector('button').disabled = true;
+  try {
+    await api('/api/login', {method: 'POST', body: {password: f.password.value}});
+    location.reload();
+  } catch (x) {
+    err.textContent = x.message; err.hidden = false;
+    f.password.select();
+  } finally { f.querySelector('button').disabled = false; }
+});
 on('open-term', () => { location.hash = '#term'; });
 
 const tick = () => { $('#clock').textContent = new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}); };

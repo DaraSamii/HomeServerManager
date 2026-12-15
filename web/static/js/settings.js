@@ -63,7 +63,7 @@ function render() {
         <div>Settings live in this browser only (localStorage), so each device keeps its own look.</div>
         <div>The terminal uses <a href="https://github.com/xtermjs/xterm.js" target="_blank" rel="noopener">xterm.js</a> 6.0.0 with its fit and web-links add-ons, bundled in <code>vendor/xterm</code> under the MIT licence.</div>
         <div><a href="https://github.com/DaraSamii/HomeServerManager" target="_blank" rel="noopener">Source code on GitHub</a></div>
-        <div style="margin-top:8px"><button class="btn danger" id="s-reset">${icon('restore')}Reset all settings</button></div>
+        <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="s-logout">${icon('lock')}Log out</button><button class="btn danger" id="s-reset">${icon('restore')}Reset all settings</button></div>
       </div></section></div>`;
   sync();
 }
@@ -101,6 +101,10 @@ export function init(el) {
   el.addEventListener('click', async e => {
     if (e.target.closest('#s-reset')) {
       if (await ask({title: 'Reset all settings?', text: 'Theme, wallpaper, glass, column, sort and card choices go back to their defaults on this browser. The page reloads.', ok: 'Reset', danger: true})) reset();
+      return;
+    }
+    if (e.target.closest('#s-logout')) {
+      try { await api('/api/logout', {method: 'POST'}); location.reload(); } catch (x) { fail(x); }
       return;
     }
     if (e.target.closest('#s-wallpick')) return $('#s-wallfile', root).click();
