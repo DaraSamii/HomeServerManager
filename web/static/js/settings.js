@@ -75,7 +75,10 @@ function sync() {
     const v = S[i.dataset.k];
     if (i.type === 'checkbox') i.checked = !!v;
     else if (document.activeElement !== i) i.value = v;
-    if (i.type === 'range') $(`output[data-o="${i.dataset.k}"]`, root).textContent = v + i.dataset.unit;
+    if (i.type === 'range') {
+      $(`output[data-o="${i.dataset.k}"]`, root).textContent = v + i.dataset.unit;
+      i.style.setProperty('--p', (v - i.min) / (i.max - i.min) * 100 + '%'); // filled part of the track in Chrome
+    }
   }
   for (const k of ['wallUp', 'wallImg']) $(`[data-row="${k}"]`, root).hidden = S.wall !== 'image';
 }

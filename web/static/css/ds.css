@@ -112,7 +112,13 @@ select.input option{background:var(--solid);color:var(--text)}
   transition:transform var(--t2) var(--ease)}
 .switch:checked{background:var(--good)}
 .switch:checked::after{transform:translateX(14px)}
-input[type=range]{accent-color:var(--accent);width:100%}
+/* Own track: with accent-color the browser paints the empty track white for dark accents and gray for light ones. */
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:18px;margin:0;background:none;cursor:pointer;--p:50%}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(to right,var(--accent) var(--p),var(--line-2) var(--p))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-6px;border:0;border-radius:50%;background:var(--accent);box-shadow:0 1px 3px rgba(0,0,0,.3)}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--line-2)}
+input[type=range]::-moz-range-progress{height:6px;border-radius:3px;background:var(--accent)}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radius:50%;background:var(--accent);box-shadow:0 1px 3px rgba(0,0,0,.3)}
 input[type=checkbox]:not(.switch){accent-color:var(--accent);width:15px;height:15px}
 .kbd{font:11px/1 var(--mono);padding:2px 5px;border-radius:4px;border:1px solid var(--line-2);color:var(--text-3)}
 
