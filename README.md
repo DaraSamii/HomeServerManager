@@ -89,7 +89,7 @@ After you edit the settings file by hand, run `hsmctl restart`.
 The log records sign-ins, failed sign-ins, sign-outs, requests and helper processes:
 
 ```
-login: refused "NAME" from 192.168.1.30: Authentication failure
+login: refused from 192.168.1.30: NAME: Authentication failure
 login: NAME signed in from 192.168.1.30
 worker for NAME started (pid 4242, uid 1001)
 200 POST /api/files/mkdir user=NAME ip=192.168.1.30 1ms
@@ -151,6 +151,8 @@ Taken with a demo home folder and demo processes.
 - Terminals do not open a PAM or logind session: no `limits.conf`, no audit login UID, no `XDG_RUNTIME_DIR`. `hsmctl restart` or `stop` ends all terminal processes, including tmux. Use SSH for long jobs.
 - Sessions last until you close the browser or sign out, 7 days at most. A restart signs everyone out.
 - The server checks the Host header, which blocks DNS rebinding.
+- Only private LAN, loopback and link-local addresses can connect. VPN and Tailscale addresses are refused.
+- Browsers share cookies across ports. Another HTTPS service on the same host can get the session cookie.
 - Tested on Fedora 44 (Chrome, Brave) and once on Debian 13. Written with an AI assistant (Claude). No outside security review.
 
 ## Development
