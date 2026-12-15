@@ -16,6 +16,11 @@ const started = new Set();
 let cur = null;
 function route() {
   const h = TABS[location.hash.slice(1)] ? location.hash.slice(1) : 'dash';
+  // A view transition cross-fades page snapshots, so the glass blur stays on during the fade.
+  if (!cur || !document.startViewTransition || h === cur) swap(h);
+  else document.startViewTransition(() => swap(h));
+}
+function swap(h) {
   if (h === cur) return;
   closeMenu();
   if (cur) { TABS[cur][2].hide?.(); $('#' + cur).hidden = true; }

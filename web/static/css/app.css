@@ -19,7 +19,10 @@
 @media (max-width:900px){.seg a span,.brand>span:last-child,#host{display:none}.brand,.top-r{min-width:0}}
 
 #views{min-height:0;position:relative}
-.view{height:100%;min-height:0;animation:fadein var(--t3) var(--ease)}
+/* No opacity here: a fading .view would turn off the backdrop blur of the panels inside it. */
+.view{height:100%;min-height:0;animation:slidein var(--t3) var(--ease)}
+@keyframes slidein{from{transform:translateY(6px)}}
+::view-transition-old(root),::view-transition-new(root){animation-duration:var(--t3);animation-timing-function:var(--ease)}
 @keyframes fadein{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .scroll{overflow:auto;overscroll-behavior:contain}
 .sp{flex:1}
