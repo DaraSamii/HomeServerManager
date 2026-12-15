@@ -7,6 +7,7 @@ export const MAX = 128 << 10; // shortcut: longer text stays plain, as the edito
 const words = s => `\\b(?:${s.trim().split(/\s+/).join('|')})\\b`;
 const STR = `"(?:\\\\.|[^"\\\\\\n])*"|'(?:\\\\.|[^'\\\\\\n])*'`;
 const NUM = `\\b(?:0[xX][\\da-fA-F_]+|\\d[\\d_]*(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)\\b`;
+const EOT = '(?![\\s\\S])'; // end of text: an unclosed string or comment runs to the end, as in editors; a failed scan per opener would be quadratic
 const HASH = `(?:^|(?<=\\s))#.*`; // a # starts a comment only at a line start or after a space: not in ${#x}, $# or URLs
 // shortcut: one keyword list per family, so a word that is a keyword only in another language of the family is colored too
 const C_KW = words(`break case catch class const continue default defer delete do else enum export extends false final finally for
@@ -18,16 +19,16 @@ const SH_KW = words(`if then else elif fi for while until do done case esac in f
   begin unless module require true false null`);
 
 // Each family: ordered [class, regex] pairs; the leftmost match wins, and on a tie the earlier pair wins.
-const C = [['c', '//.*|/\\*[\\s\\S]*?\\*/'], ['s', STR + '|`(?:\\\\.|[^`\\\\])*`'], ['n', NUM], ['k', C_KW]];
+const C = [['c', '//.*|/\\*[\\s\\S]*?(?:\\*/|' + EOT + ')'], ['s', STR + '|`(?:\\\\.|[^`\\\\])*`?'], ['n', NUM], ['k', C_KW]];
 const FAMILY = {
   c: C,
-  css: [['c', '/\\*[\\s\\S]*?\\*/'], ['s', STR], ['n', '#[\\da-fA-F]{3,8}\\b|-?\\b\\d+(?:\\.\\d+)?(?:px|em|rem|%|vh|vw|s|ms|deg|fr)?\\b'], ['k', '@[\\w-]+|!important'], ['p', '[\\w-]+(?=\\s*:[^:{;]*[;}])']],
+  css: [['c', '/\\*[\\s\\S]*?(?:\\*/|' + EOT + ')'], ['s', STR], ['n', '#[\\da-fA-F]{3,8}\\b|-?\\b\\d+(?:\\.\\d+)?(?:px|em|rem|%|vh|vw|s|ms|deg|fr)?\\b'], ['k', '@[\\w-]+|!important'], ['p', '[\\w-]+(?=\\s*:[^:{;]*[;}])']],
   json: [['p', '"(?:\\\\.|[^"\\\\\\n])*"(?=\\s*:)'], ['s', STR], ['n', '-?' + NUM], ['k', words('true false null')]],
-  hash: [['s', '"""[\\s\\S]*?"""|\'\'\'[\\s\\S]*?\'\'\''], ['c', HASH], ['s', STR], ['n', NUM], ['k', SH_KW]],
+  hash: [['s', '"""[\\s\\S]*?(?:"""|' + EOT + ')|\'\'\'[\\s\\S]*?(?:\'\'\'|' + EOT + ')'], ['c', HASH], ['s', STR], ['n', NUM], ['k', SH_KW]],
   yaml: [['c', HASH], ['p', '^[ \\t-]*[\\w.-]+(?=\\s*[:=])|^\\[.*\\]$'], ['s', STR], ['n', NUM], ['k', words('true false null yes no on off')]],
-  html: [['c', '<!--[\\s\\S]*?-->'], ['k', '</?[\\w:-]+|/?>|<!DOCTYPE[^>]*>'], ['p', '[\\w:-]+(?==)'], ['s', STR], ['n', '&#?\\w+;']],
-  md: [['k', '^#{1,6} .*'], ['s', '^```[\\s\\S]*?^```|`[^`\\n]+`'], ['p', '^\\s*(?:[-*+]|\\d+\\.) '], ['c', '^>.*']],
-  sql: [['c', '--.*|/\\*[\\s\\S]*?\\*/'], ['s', "'(?:''|[^'])*'"], ['n', NUM], ['k', words(`select from where and or not insert into values update set delete create
+  html: [['c', '<!--[\\s\\S]*?(?:-->|' + EOT + ')'], ['k', '</?[\\w:-]+|/?>|<!DOCTYPE[^>]*>'], ['p', '[\\w:-]+(?==)'], ['s', STR], ['n', '&#?\\w+;']],
+  md: [['k', '^#{1,6} .*'], ['s', '^```[\\s\\S]*?(?:^```|' + EOT + ')|`[^`\\n]+`'], ['p', '^\\s*(?:[-*+]|\\d+\\.) '], ['c', '^>.*']],
+  sql: [['c', '--.*|/\\*[\\s\\S]*?(?:\\*/|' + EOT + ')'], ['s', "'(?:''|[^'])*'?"], ['n', NUM], ['k', words(`select from where and or not insert into values update set delete create
     table drop alter add index primary key foreign references join left right inner outer on as group by order having limit offset union
     distinct null is in like between case when then else end exists default unique view begin commit rollback`)]],
 };
@@ -36,7 +37,7 @@ const EXT = {c: 'js mjs cjs ts tsx jsx go c h cpp cc hpp java rs cs kt swift php
   md: 'md', sql: 'sql'};
 const BY_EXT = {};
 for (const [f, v] of Object.entries(EXT)) for (const x of v.split(' ')) BY_EXT[x] = f;
-const BY_NAME = {makefile: 'hash', dockerfile: 'hash', '.bashrc': 'hash', '.zshrc': 'hash', '.profile': 'hash', '.bash_profile': 'hash'};
+const BY_NAME = {'.env': 'yaml', makefile: 'hash', dockerfile: 'hash', '.bashrc': 'hash', '.zshrc': 'hash', '.profile': 'hash', '.bash_profile': 'hash'};
 const RE = {};
 
 // lang names the family for a file name, or '' for plain text.
