@@ -28,6 +28,8 @@ type Deps struct {
 	Dash  *metrics.Collector
 	Files *files.Files
 	Term  *term.Manager
+	// ConfigDir keeps the uploaded wallpaper; empty turns the upload off.
+	ConfigDir string
 }
 
 // New builds the handler tree.
@@ -61,6 +63,9 @@ func New(d Deps) http.Handler {
 	}
 	if d.Term != nil && d.Files != nil {
 		termRoutes(mux, d.Term, d.Files.Home)
+	}
+	if d.ConfigDir != "" {
+		wallpaper(mux, d.ConfigDir)
 	}
 	mux.Handle("/", http.FileServerFS(d.UI))
 	return secure(auth(d.Token, mux))
@@ -109,8 +114,8 @@ func secure(next http.Handler) http.Handler {
 				return
 			}
 			want := "application/json"
-			if r.Method == http.MethodPut && (r.URL.Path == "/api/files/upload" || r.URL.Path == "/api/files/save") {
-				want = "application/octet-stream" // a raw file body; upload size is limited by the disk, save by its handler
+			if r.Method == http.MethodPut && (r.URL.Path == "/api/files/upload" || r.URL.Path == "/api/files/save" || r.URL.Path == "/api/wallpaper") {
+				want = "application/octet-stream" // a raw file body; upload size is limited by the disk, save and wallpaper by their handlers
 			} else {
 				r.Body = http.MaxBytesReader(w, r.Body, 64<<10) // room for a terminal paste or a long path list
 			}

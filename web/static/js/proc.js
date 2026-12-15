@@ -95,7 +95,8 @@ const sorter = list => {
   return list.sort((a, b) => { const x = c.v(a), y = c.v(b); const r = typeof x === 'string' ? x.localeCompare(y) : x - y; return (st.desc ? -r : r) || a.pid - b.pid; });
 };
 // Tree: children sit under their parent; a process whose parent is filtered out becomes a root.
-// lines[j] says whether the guide of ancestor level j+1 runs on past this row; g is the colour of the root's group.
+// g is the row's colour group, pg its parent's, k whether it has children shown.
+// lines[j] is the group colour of the guide at level j+1 that runs on past this row (0: no guide there).
 export function treeRows(list, sort = sorter) {
   const ids = new Set(list.map(p => p.pid)), kids = new Map(), roots = [];
   for (const p of list) if (ids.has(p.ppid) && p.ppid !== p.pid) (kids.get(p.ppid) || kids.set(p.ppid, []).get(p.ppid)).push(p); else roots.push(p);
@@ -103,22 +104,24 @@ export function treeRows(list, sort = sorter) {
   // groups take the categorical colours in order, neighbours always differ, the 8th group reuses the 1st
   let n = 0;
   const grp = (p, d, g) => d <= 1 && kids.has(p.pid) ? n++ % 7 + 1 : g;
-  const out = [], walk = (p, d, last, lines, g) => {
-    out.push({p, d, last, lines, g});
+  const out = [], walk = (p, d, last, lines, g, pg) => {
     const k = sort(kids.get(p.pid) || []);
-    k.forEach((c, i) => walk(c, d + 1, i === k.length - 1, d ? [...lines, !last] : [], grp(c, d + 1, g)));
+    out.push({p, d, last, lines, g, pg, k: k.length > 0});
+    // a process with children always has a group (>= 1), so 0 never hides a real guide
+    k.forEach((c, i) => walk(c, d + 1, i === k.length - 1, d ? [...lines, last ? 0 : pg] : [], grp(c, d + 1, g), g));
   };
-  for (const r of sort(roots)) walk(r, 0, true, [], grp(r, 0, 0));
+  for (const r of sort(roots)) walk(r, 0, true, [], grp(r, 0, 0), 0);
   return out;
 }
-// guides: CSS lines across the full row height, so they join up between rows (td padding is 10 px, 16 px per level)
-const guides = ({d, last, lines}) => {
+// guides: CSS lines across the full row height, so they join up between rows. Each vertical line runs down from the
+// centre of the parent's icon. Geometry: td padding 10, .tw is d*IND wide, flex gap 8, icon 22 (see .pi in app.css).
+const IND = 24, mid = d => 10 + d * IND + 8 + 11 - 1; // left edge of a 2 px line through the centre of a depth-d icon
+const line = (x, g, cls = '') => `<i class="${cls}" style="left:${x}px${g ? `;--g:var(--s${g})` : ''}"></i>`;
+const guides = ({d, last, lines, g, pg, k}) => {
   let h = '';
-  for (let j = 1; j <= d; j++) {
-    const x = 10 + (j - 1) * 16 + 7;
-    if (j < d) { if (lines[j - 1]) h += `<i style="left:${x}px"></i>`; }
-    else h += `<i class="${last ? 'end' : ''}" style="left:${x}px"></i><i class="h" style="left:${x}px"></i>`;
-  }
+  for (let j = 1; j < d; j++) if (lines[j - 1]) h += line(mid(j - 1), lines[j - 1]);
+  if (d) h += line(mid(d - 1), pg, last ? 'end' : '') + line(mid(d - 1), pg, 'h');
+  if (k) h += line(mid(d), g, 'down');
   return h;
 };
 
@@ -148,7 +151,7 @@ function render() {
   $('#p-tbl').tBodies[0].innerHTML = rows.map(row => { const {p, d, g} = row; return (
     `<tr class="${p.own ? '' : 'foreign'} ${p.pid === sel ? 'sel' : ''}" data-pid="${p.pid}">` + cols.map((c, i) => {
       const val = esc(c.f ? c.f(p) : c.v(p));
-      if (i === 0) return `<td class="nm"${g ? ` style="--g:var(--s${g})"` : ''}>${st.tree ? `<span class="tw" style="width:${d * 16}px">${guides(row)}</span>` : ''}<span class="pi${g ? ' grp' : ''}">${esc((p.name[0] || '?').toUpperCase())}</span>${val}</td>`;
+      if (i === 0) return `<td class="nm"${g ? ` style="--g:var(--s${g})"` : ''}>${st.tree ? `<span class="tw" style="width:${d * IND}px">${guides(row)}</span>` : ''}<span class="pi${g ? ' grp' : ''}">${esc((p.name[0] || '?').toUpperCase())}</span>${val}</td>`;
       if (c.k === 'state') return `<td><span class="st st-${p.state === 't' ? 'T' : esc(p.state)}"></span>${val}</td>`;
       if (c.bar) { const b = c.bar(p, s); return `<td class="r heat" style="--h:${clamp(b, 0, 100)}">${val}</td>`; }
       return `<td class="${c.num ? 'r' : ''}">${val}</td>`;

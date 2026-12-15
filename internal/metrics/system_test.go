@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -41,6 +42,13 @@ func TestCollectorFixture(t *testing.T) {
 		"sys/class/hwmon/hwmon1/temp1_input":             "45000",
 		"sys/class/hwmon/hwmon1/temp1_label":             "Package id 0",
 		"sys/class/hwmon/hwmon1/temp1_crit":              "100000",
+		"sys/class/hwmon/hwmon1/temp2_input":             "50000",
+		"sys/class/hwmon/hwmon1/temp2_label":             "Core 8",
+		"sys/devices/system/cpu/cpu0/topology/core_id":   "0",
+		"sys/devices/system/cpu/cpu6/topology/core_id":   "8",
+		"sys/devices/system/cpu/cpu7/topology/core_id":   "8",
+		"sys/devices/cpu_core/cpus":                      "0-5",
+		"sys/devices/cpu_atom/cpus":                      "6-7,9",
 		"sys/class/power_supply/AC/type":                 "Mains",
 		"sys/class/power_supply/AC/online":               "1",
 		"sys/class/power_supply/BAT0/energy_now":         "40000000",
@@ -81,7 +89,8 @@ func TestCollectorFixture(t *testing.T) {
 	if len(d.DiskIO) != 1 || d.DiskIO[0].In != 4*512/2 || d.DiskIO[0].Out != 8*512/2 {
 		t.Errorf("diskIO (partitions must be skipped): %+v", d.DiskIO)
 	}
-	if d.CPUTemp != 45 || len(d.Temps) != 2 || d.Temps[1].Crit != 100 || d.Temps[1].Label != "Package id 0" {
+	if d.CPUTemp != 45 || len(d.Temps) != 3 || d.Temps[1].Crit != 100 || d.Temps[1].Label != "Package id 0" ||
+		fmt.Sprint(d.Temps[2].CPUs) != "[6 7]" || d.Temps[2].Kind != "E" {
 		t.Errorf("temps: cpu %v %+v", d.CPUTemp, d.Temps)
 	}
 	if len(d.Battery) != 1 || d.Battery[0].Percent != 80 || d.Battery[0].Watts != 7.5 ||

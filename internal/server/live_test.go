@@ -213,3 +213,32 @@ func TestTerminal(t *testing.T) {
 	}
 	t.Fatal("session still listed after close")
 }
+
+func TestWallpaper(t *testing.T) {
+	srv, _ := newTest(t)
+	host := "http://" + strings.TrimPrefix(srv.URL, "http://")
+	put := func(body, origin string) int {
+		req, _ := http.NewRequest("PUT", srv.URL+"/api/wallpaper", strings.NewReader(body))
+		req.Header.Set("Origin", origin)
+		req.Header.Set("Content-Type", "application/octet-stream")
+		return do(req).StatusCode
+	}
+	if c := get(srv, "/api/wallpaper").StatusCode; c != 404 {
+		t.Errorf("before upload: %d want 404", c)
+	}
+	png := "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+	if c := put(png, host); c != 200 {
+		t.Fatalf("png upload: %d", c)
+	}
+	if c := put("<svg xmlns='http://www.w3.org/2000/svg'></svg>", host); c != 415 {
+		t.Errorf("svg upload: %d want 415", c)
+	}
+	if c := put(png, "http://evil.example"); c != 403 {
+		t.Errorf("cross-origin upload: %d want 403", c)
+	}
+	res := get(srv, "/api/wallpaper")
+	b, _ := io.ReadAll(res.Body)
+	if res.StatusCode != 200 || string(b) != png || res.Header.Get("Content-Type") != "image/png" {
+		t.Errorf("get: %d %q %q", res.StatusCode, res.Header.Get("Content-Type"), b)
+	}
+}

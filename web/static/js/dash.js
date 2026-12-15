@@ -214,19 +214,25 @@ function render() {
   setMeta('sensors', n.temps.length ? n.temps.length + ' sensors' : '');
   const groups = new Map();
   for (const t of [...n.temps].sort((a, b) => rank(a.chip) - rank(b.chip))) { const g = group(t.chip); if (!groups.has(g[0])) groups.set(g[0], [g, []]); groups.get(g[0])[1].push(t); }
-  const tip = t => `${esc(t.chip)} ${esc(t.label)}${t.crit ? ' · critical at ' + temp(t.crit) : ''}`;
+  const tip = t => esc([name(t), what(t), `${t.chip} "${t.label}"`, t.crit ? 'critical at ' + temp(t.crit) : ''].filter(Boolean).join(' · '));
   const flag = t => tempLevel(t.c, t.crit) === 'good' ? '' : icon('warn');
+  const srow = t => `<div class="srow" title="${tip(t)}"><span class="ell">${esc(name(t))}</span><span class="sbar"><i style="width:${heatPos(t) * 100}%;background:${heat(t)}"></i></span><b class="tv tnum ${tempLevel(t.c, t.crit)}">${flag(t)}${temp(t.c)}</b></div>`;
+  const tile = t => `<div class="hc" title="${tip(t)}" style="--h:${heat(t)}"><span>${esc(t.cpus ? 'CPU ' + t.cpus.join(', ') : t.label)}</span><b class="tv tnum">${flag(t)}${temp(t.c)}</b></div>`;
   body('sensors').innerHTML = n.temps.length ? `<div class="sgs">${[...groups.values()].map(([[gname, ic], ts]) => {
-    const cores = ts.filter(t => /^Core \d+$/.test(t.label)).sort((a, b) => a.label.slice(5) - b.label.slice(5)), rest = ts.filter(t => !cores.includes(t));
+    // Core tiles sort by the logical CPU number the CPU card uses, so "CPU 3" here is bar 3 there.
+    const cores = ts.filter(t => /^Core \d+$/.test(t.label)).sort((a, b) => (a.cpus?.[0] ?? a.label.slice(5)) - (b.cpus?.[0] ?? b.label.slice(5))), rest = ts.filter(t => !cores.includes(t));
+    const kinds = [...new Set(cores.map(t => t.kind || ''))];
     const hot = ts.reduce((a, t) => t.c > a.c ? t : a);
-    return `<div class="sg${cores.length ? ' wide' : ''}"><div class="sg-h">${icon(ic)}<b>${esc(gname)}</b><span class="sp"></span><span class="faint">max</span><b class="tnum ${tempLevel(hot.c, hot.crit)}">${flag(hot)}${temp(hot.c)}</b></div>
-      ${rest.map(t => `<div class="srow" title="${tip(t)}"><span class="ell">${esc(name(t))}</span><span class="sbar"><i style="width:${heatPos(t) * 100}%;background:${heat(t)}"></i></span><b class="tv tnum ${tempLevel(t.c, t.crit)}">${flag(t)}${temp(t.c)}</b></div>`).join('')}
-      ${cores.length ? `<div class="cores-t">${cores.map(t => `<div class="hc" title="${tip(t)}" style="--h:${heat(t)}"><span>${esc(t.label.replace('Core ', 'C'))}</span><b class="tv tnum">${flag(t)}${temp(t.c)}</b></div>`).join('')}</div>` : ''}</div>`;
+    return `<div class="sg${cores.length ? ' wide' : ''}"><div class="sg-h">${icon(ic)}<b>${esc(gname)}</b><span class="sp"></span><span class="faint">hottest</span><b class="tnum ${tempLevel(hot.c, hot.crit)}">${flag(hot)}${temp(hot.c)}</b></div>
+      ${rest.map(srow).join('')}
+      ${kinds.map(k => `${kinds.length > 1 || k ? `<div class="label">${esc(KINDS[k] || 'Cores')}</div>` : ''}<div class="cores-t">${cores.filter(t => (t.kind || '') === k).map(tile).join('')}</div>`).join('')}</div>`;
   }).join('')}</div>` : `<div class="empty sm">${icon('temp', 'lg')}<span>No temperature sensors found</span></div>`;
 
   // Top processes
-  const tp = (list, f) => `<ol class="tops">${list.map(p => `<li><span class="ell"><b>${esc(p.name)}</b> <span class="faint">${esc(p.user)} · ${p.pid}</span></span><span class="tnum">${f(p)}</span></li>`).join('')}</ol>`;
-  body('top').innerHTML = top ? `<div class="two"><div><div class="label">By CPU</div>${tp(top.cpu, p => pct(p.cpu, 1))}</div><div><div class="label">By memory</div>${tp(top.mem, p => bytes(p.rss))}</div></div>
+  // tp: one ranked column; the bar spans the gap between name and number and is scaled to that column's top process
+  const tp = (list, v, f, col) => { const mx = Math.max(...list.map(v), 1e-9); return `<ol class="tops">${list.map(p => `<li title="${esc(p.name)} · ${esc(p.user)} · PID ${p.pid}${p.cmd ? ' · ' + esc(p.cmd) : ''}">
+    <span class="ell"><b>${esc(p.name)}</b> <span class="faint">${esc(p.user)} · ${p.pid}</span></span><span class="tbar"><i style="width:${Math.max(2, v(p) / mx * 100)}%;background:var(${col})"></i></span><span class="tnum">${f(p)}</span></li>`).join('')}</ol>`; };
+  body('top').innerHTML = top ? `<div class="tops2"><div><div class="label">By CPU</div>${tp(top.cpu, p => p.cpu, p => pct(p.cpu, 1), '--s1')}</div><div><div class="label">By memory</div>${tp(top.mem, p => p.rss, p => bytes(p.rss), '--s7')}</div></div>
     <a class="more" data-go="#proc">Open Processes ${icon('fwd')}</a>` : '';
 }
 
@@ -240,11 +246,23 @@ const heat = t => {
 };
 const heatPos = t => Math.min(1, Math.max(.03, t.c / (t.crit || 100)));
 const GROUPS = [[/^(coretemp|k10temp|zenpower|cpu_thermal)/, 'CPU', 'cpu'], [/^(nvme|drivetemp)/, 'Storage', 'disk'], [/^(amdgpu|nouveau|radeon|i915|xe)/, 'GPU', 'chart'],
-  [/^(iwlwifi|ath|mt7|rtw)/, 'Wi-Fi', 'net'], [/^(acpitz|pch_|thinkpad|dell|asus|it87|nct)/, 'Board', 'host']];
+  [/^(iwlwifi|ath|mt7|rtw)/, 'Wi-Fi', 'net'], [/^(acpitz|pch_|thinkpad|dell|asus|it87|nct)/, 'Motherboard', 'host']];
 const rank = chip => { const i = GROUPS.findIndex(([re]) => re.test(chip)); return i < 0 ? GROUPS.length : i; };
-// the backend numbers unlabelled inputs ("1"); show the device instead
-const NAMES = [[/^acpitz/, 'ACPI zone'], [/^iwlwifi|^ath|^mt7|^rtw/, 'Wi-Fi card'], [/^pch_/, 'Chipset']];
-const name = t => /^\d+$/.test(t.label) ? (NAMES.find(([re]) => re.test(t.chip))?.[1] ?? t.chip) + (t.label === '1' ? '' : ' ' + t.label) : t.label;
+// Plain names for the labels drivers report. The backend numbers unlabelled inputs ("1"); those show the device instead.
+const LABELS = [[/^coretemp|^k10temp/, /^(Package id \d+|Tctl|Tdie)$/, 'Whole CPU (package)'], [/^nvme/, /^Composite$/, 'Drive (overall)'],
+  [/^nvme/, /^Sensor (\d+)$/, 'Drive sensor $1']];
+const NAMES = [[/^acpitz/, 'Firmware sensor'], [/^iwlwifi|^ath|^mt7|^rtw/, 'Wi-Fi card'], [/^pch_/, 'Chipset']];
+// what: one line for the tooltip on where a reading comes from (as the Linux drivers describe them)
+const WHAT = [[/^coretemp/, /^Package/, 'hottest point of the whole CPU chip'], [/^coretemp/, /^Core/, 'one physical core; the driver names it by hardware core id, which has gaps'],
+  [/^nvme/, /^Composite/, 'the drive\'s own summary temperature'], [/^nvme/, /^Sensor/, 'an extra sensor inside the drive; the maker decides where it sits'],
+  [/^acpitz/, /./, 'a temperature the motherboard firmware (ACPI) reports; often near the CPU or chipset'], [/^iwlwifi/, /./, 'the Wi-Fi card']];
+const KINDS = {P: 'Performance cores', E: 'Efficient cores', 'LP-E': 'Low-power efficient cores'};
+const name = t => {
+  const l = LABELS.find(([c, re]) => c.test(t.chip) && re.test(t.label));
+  if (l) return t.label.replace(l[1], l[2]);
+  return /^\d+$/.test(t.label) ? (NAMES.find(([re]) => re.test(t.chip))?.[1] ?? t.chip) + (t.label === '1' ? '' : ' ' + t.label) : t.label;
+};
+const what = t => (t.cpus ? `${t.kind ? t.kind + '-core ' : ''}${t.label} runs CPU ${t.cpus.join(', ')}; ` : '') + (WHAT.find(([c, re]) => c.test(t.chip) && re.test(t.label))?.[2] ?? '');
 const group = chip => { const g = GROUPS.find(([re]) => re.test(chip)); return g ? [g[1], g[2]] : [chip, 'temp']; };
 // tiles: label above value, so they sit close together; optional sub-line and meter.
 const tiles = (list, cls = '') => `<div class="kv3 ${cls}">${list.filter(Boolean).map(([k, v, sub, p]) => `<div><span class="label">${esc(k)}</span><b>${esc(v)}</b>${sub ? `<span class="faint">${esc(sub)}</span>` : ''}${p != null ? meter(p, 80, 95) : ''}</div>`).join('')}</div>`;

@@ -56,6 +56,7 @@ func fileErr(w http.ResponseWriter, err error) {
 var inlineTypes = map[string]string{".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
 	".webp": "image/webp", ".avif": "image/avif", ".svg": "image/svg+xml", ".bmp": "image/bmp", ".ico": "image/x-icon",
 	".mp4": "video/mp4", ".webm": "video/webm", ".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".wav": "audio/wav", ".flac": "audio/flac",
+	".mkv": "video/x-matroska", ".mov": "video/quicktime", ".m4v": "video/mp4", ".m4a": "audio/mp4", ".opus": "audio/ogg", ".aac": "audio/aac",
 	".pdf": "application/pdf"}
 
 // maxEdit is the largest file the text editor saves; the client refuses to open bigger ones.
@@ -100,7 +101,9 @@ func filesRoutes(mux *http.ServeMux, f *files.Files) {
 		}
 		defer fh.Close()
 		h := w.Header()
-		h.Set("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'")
+		// frame-ancestors and SAMEORIGIN let the app's own viewer show a PDF in an iframe; other sites still cannot frame it.
+		h.Set("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'")
+		h.Set("X-Frame-Options", "SAMEORIGIN")
 		ext := strings.ToLower(path.Ext(fi.Name()))
 		ctype, inline := inlineTypes[ext]
 		if q(r, "inline") == "1" && !inline && q(r, "text") == "1" {

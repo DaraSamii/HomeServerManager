@@ -8,20 +8,20 @@ globalThis.matchMedia = () => ({matches: false, addEventListener() {}});
 globalThis.addEventListener = () => {};
 const {treeRows} = await import('./static/js/proc.js');
 
-test('treeRows: order, depth, guide flags and groups', () => {
+test('treeRows: order, depth, guide colours and groups', () => {
   // 1 ─┬ 2 ─ 4
   //    └ 3
   // 5 (no children), 9 (parent 99 filtered out, so a root with child 10)
   const list = [1, 2, 3, 4, 5, 9, 10].map(pid => ({pid, ppid: {2: 1, 3: 1, 4: 2, 10: 9}[pid] ?? (pid === 9 ? 99 : 0)}));
   const byPid = l => [...l].sort((a, b) => a.pid - b.pid);
   const rows = treeRows(list, byPid);
-  assert.deepEqual(rows.map(r => [r.p.pid, r.d, r.last, r.lines, r.g]), [
-    [1, 0, true, [], 1],
-    [2, 1, false, [], 2],    // a root's child with children starts its own group
-    [4, 2, true, [true], 2], // level-1 guide runs on past 4 because 3 still follows under 1
-    [3, 1, true, [], 1],     // a leaf keeps its parent's group
-    [5, 0, true, [], 0],     // childless root: no group colour
-    [9, 0, true, [], 3],
-    [10, 1, true, [], 3],
+  assert.deepEqual(rows.map(r => [r.p.pid, r.d, r.last, r.lines, r.g, r.pg, r.k]), [
+    [1, 0, true, [], 1, 0, true],
+    [2, 1, false, [], 2, 1, true],    // a root's child with children starts its own group
+    [4, 2, true, [1], 2, 2, false],   // level-1 guide (group 1, owned by 1) runs on past 4 because 3 still follows
+    [3, 1, true, [], 1, 1, false],    // a leaf keeps its parent's group
+    [5, 0, true, [], 0, 0, false],    // childless root: no group colour
+    [9, 0, true, [], 3, 0, true],
+    [10, 1, true, [], 3, 3, false],
   ]);
 });

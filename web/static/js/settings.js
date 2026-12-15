@@ -1,5 +1,5 @@
 // Settings tab: every option writes straight to S through set(); other tabs listen for 'settings'.
-import {$, $$, esc, icon, on, ask, S, set, reset, WALLS, ACCENTS} from './core.js';
+import {$, $$, esc, icon, on, api, ask, toast, fail, S, set, reset, fileURL, WALLS, ACCENTS} from './core.js';
 
 // Each row: [key, label, description, control]. Controls: seg [[value, label]...], range {min, max, step, unit}, 'switch', text {ph}.
 const GROUPS = [
@@ -9,7 +9,8 @@ const GROUPS = [
   ]],
   ['Wallpaper and glass', 'wall', [
     ['wall', 'Wallpaper', '', 'walls'],
-    ['wallImg', 'Image path', 'A picture in your home folder, e.g. Pictures/bg.jpg. Right-click an image in Files for "Use as wallpaper".', {text: {ph: 'Pictures/wallpaper.jpg'}}],
+    ['wallUp', 'Upload a picture', 'From this device, up to 25 MiB. It is kept on the server and shows on every browser that picks Image.', 'upload'],
+    ['wallImg', 'Or use a file on the server', 'A path in your home folder, e.g. Pictures/bg.jpg; clear it to show the uploaded picture. Right-click an image in Files for "Use as wallpaper".', {text: {ph: 'Pictures/wallpaper.jpg'}}],
     ['bgBlur', 'Wallpaper blur', '', {min: 0, max: 40, step: 1, unit: 'px'}],
     ['bgDim', 'Wallpaper darkness', 'Darkens the wallpaper behind the panels.', {min: 0, max: 80, step: 1, unit: '%'}],
     ['panelA', 'Panel opacity', 'How solid the glass panels are.', {min: 10, max: 95, step: 1, unit: '%'}],
@@ -21,7 +22,7 @@ const GROUPS = [
     ['dashRefresh', 'Refresh every', '', {seg: [[1, '1 s'], [2, '2 s'], [5, '5 s'], [10, '10 s']]}],
     ['dashRange', 'Default history', 'Time span the charts open with.', {seg: [[300, '5 min'], [900, '15 min'], [3600, '1 h']]}],
     ['tempUnit', 'Temperature unit', '', {seg: [['C', '°C'], ['F', '°F']]}],
-    ['hideVirtual', 'Hide virtual file systems', 'Leaves tmpfs, overlay and snap mounts out of the storage list.', 'switch'],
+    ['hideVirtual', 'Hide virtual network interfaces', 'Leaves interfaces with no network card behind them (loopback, Docker, VPN) out of the network list.', 'switch'],
   ]],
   ['Files', 'files', [
     ['filesView', 'View', '', {seg: [['list', 'List'], ['grid', 'Icons']]}],
@@ -29,7 +30,7 @@ const GROUPS = [
     ['filesPane', 'Information panel', 'Preview and details of the selection. F11 toggles it.', 'switch'],
   ]],
   ['Terminal', 'term', [
-    ['termFont', 'Font size', 'Ctrl+= and Ctrl+- change it in the terminal.', {min: 9, max: 24, step: 1, unit: 'px'}],
+    ['termFont', 'Font size', 'Ctrl+= and Ctrl+- change it in the terminal.', {min: 9, max: 28, step: 1, unit: 'px'}],
     ['termFamily', 'Font', 'Fonts that are not installed fall back to the system monospace font.', {seg: [['mono', 'System'], ['jetbrains', 'JetBrains'], ['fira', 'Fira'], ['cascadia', 'Cascadia'], ['courier', 'Courier']]}],
     ['termCursor', 'Cursor', '', {seg: [['block', 'Block'], ['underline', 'Underline'], ['bar', 'Bar']]}],
     ['termBlink', 'Blinking cursor', '', 'switch'],
@@ -38,10 +39,11 @@ const GROUPS = [
   ]],
 ];
 
-let root;
+let root, home = '';
 
 function control(k, c) {
   if (c === 'switch') return `<input type="checkbox" class="switch" data-k="${k}" aria-label="${k}">`;
+  if (c === 'upload') return `<button class="btn" id="s-wallpick">${icon('upload')}Choose picture…</button><input type="file" id="s-wallfile" accept="image/*" hidden>`;
   if (c === 'accent') return `<div class="swatches">${ACCENTS.map(a => `<button class="sw" data-k="accent" data-v="${a}" style="background:${a};color:${a}" aria-label="Accent ${a}"></button>`).join('')}<input type="color" data-k="accent" aria-label="Custom accent"></div>`;
   if (c.seg) return `<div class="seg" role="group">${c.seg.map(([v, l]) => `<button data-k="${k}" data-v="${v}">${esc(l)}</button>`).join('')}</div>`;
   if (c.text) return `<input class="input" data-k="${k}" spellcheck="false" placeholder="${esc(c.text.ph)}">`;
@@ -75,11 +77,23 @@ function sync() {
     else if (document.activeElement !== i) i.value = v;
     if (i.type === 'range') $(`output[data-o="${i.dataset.k}"]`, root).textContent = v + i.dataset.unit;
   }
-  $('[data-row="wallImg"]', root).hidden = S.wall !== 'image';
+  for (const k of ['wallUp', 'wallImg']) $(`[data-row="${k}"]`, root).hidden = S.wall !== 'image';
 }
 
 // value converts a control's string back to the type of the default, so S keeps numbers as numbers.
 const value = (k, s) => typeof S[k] === 'number' ? +s : s;
+
+async function upload(input) {
+  const f = input.files[0];
+  input.value = '';
+  if (!f) return;
+  try {
+    const r = await fetch('/api/wallpaper', {method: 'PUT', headers: {'Content-Type': 'application/octet-stream'}, body: f});
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+    set('wallImg', ''); set('wallUp', Date.now()); set('wall', 'image');
+    toast('Wallpaper uploaded', 'ok', 1500);
+  } catch (e) { fail(e); }
+}
 
 export function init(el) {
   root = el; el.classList.add('set');
@@ -89,6 +103,7 @@ export function init(el) {
       if (await ask({title: 'Reset all settings?', text: 'Theme, wallpaper, glass, column, sort and card choices go back to their defaults on this browser. The page reloads.', ok: 'Reset', danger: true})) reset();
       return;
     }
+    if (e.target.closest('#s-wallpick')) return $('#s-wallfile', root).click();
     const b = e.target.closest('button[data-k]');
     if (b) set(b.dataset.k, value(b.dataset.k, b.dataset.v));
   });
@@ -97,9 +112,16 @@ export function init(el) {
     if (!i || i.type === 'text') return;
     set(i.dataset.k, i.type === 'checkbox' ? i.checked : value(i.dataset.k, i.value));
   });
+  api('/api/files/places').then(j => { home = j.home || ''; }, () => {});
   el.addEventListener('change', e => {
+    if (e.target.id === 's-wallfile') return upload(e.target);
     const i = e.target.closest('input.input[data-k]');
-    if (i) set(i.dataset.k, i.value.trim().replace(/^~\/?/, ''));
+    if (!i) return;
+    // Paths are relative to home; accept ~/x and the full /home/user/x as typed or pasted.
+    let v = i.value.trim().replace(/^~\/?/, '');
+    if (home && (v + '/').startsWith(home + '/')) v = v.slice(home.length + 1);
+    set(i.dataset.k, v);
+    if (i.dataset.k === 'wallImg' && v) fetch(fileURL(v, true), {method: 'HEAD'}).then(r => { if (!r.ok) toast(`No picture at ~/${v}`, 'error', 5000); }, () => {});
   });
   on('settings', sync);
 }

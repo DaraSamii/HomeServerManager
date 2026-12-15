@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"time"
 
 	"github.com/DaraSamii/HomeServerManager/internal/files"
@@ -64,12 +65,16 @@ func serve(addr string) error {
 	}
 	terms := term.NewManager(os.Getenv("SHELL"))
 	token := rand.Text()
+	cfg, err := os.UserConfigDir()
+	if err != nil {
+		return err
+	}
 
 	srv := &http.Server{
 		Addr:              addr,
 		ReadHeaderTimeout: 5 * time.Second,
 		Handler: server.New(server.Deps{Procs: procs, Sys: metrics.NewSysReader("/proc"), UID: os.Getuid(), UI: web.Static(),
-			Token: token, Dash: dash, Files: fm, Term: terms}),
+			Token: token, Dash: dash, Files: fm, Term: terms, ConfigDir: filepath.Join(cfg, "homeservermanager")}),
 	}
 	go func() {
 		<-ctx.Done()

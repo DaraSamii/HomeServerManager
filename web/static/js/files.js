@@ -11,7 +11,7 @@ const EXT = {
 const KIND = {};
 for (const [k, v] of Object.entries(EXT)) for (const x of v.split(' ')) KIND[x] = k;
 const TEXT = new Set((EXT.code + ' md txt csv tex').split(' '));
-const INLINE = new Set('png jpg jpeg gif webp avif svg bmp ico mp4 webm mp3 ogg wav flac pdf'.split(' '));
+const INLINE = new Set('png jpg jpeg gif webp avif svg bmp ico mp4 webm mkv mov m4v mp3 ogg wav flac m4a opus aac pdf'.split(' '));
 const PLACE_IC = {Home: 'home', Desktop: 'desktop', Documents: 'doc', Downloads: 'download', Music: 'music', Pictures: 'image', Videos: 'video', Public: 'public', Templates: 'templates'};
 const KIND_IC = {dir: 'folder', image: 'image', video: 'video', music: 'music', archive: 'archive', doc: 'doc', code: 'code', link: 'link', file: 'file'};
 const COLS = [['name', 'Name'], ['size', 'Size', 1], ['mtime', 'Modified', 1], ['kind', 'Type']];
@@ -205,7 +205,9 @@ function editPath() {
   inp.className = 'input path-in'; inp.spellcheck = false; inp.value = cwd === '.' ? '~/' : '~/' + cwd + '/';
   c.replaceWith(inp); inp.focus();
   // Chrome fires blur while the focused input is being removed; drop it so done() runs once
-  const done = p => { inp.onblur = null; inp.replaceWith(c); if (p != null) go(p.trim().replace(/^~\/?/, '').replace(/^\/+|\/+$/g, '') || '.'); else $('#f-list').focus(); };
+  // paths are relative to home, so a pasted full path /home/user/x loses its home part
+  const rel = p => { p = p.trim(); const h = places?.home; return h && (p + '/').startsWith(h + '/') ? p.slice(h.length) : p; };
+  const done = p => { inp.onblur = null; inp.replaceWith(c); if (p != null) go(rel(p).replace(/^~\/?/, '').replace(/^\/+|\/+$/g, '') || '.'); else $('#f-list').focus(); };
   inp.onkeydown = e => { if (e.key === 'Enter') done(inp.value); if (e.key === 'Escape') { e.preventDefault(); done(null); } e.stopPropagation(); };
   inp.onblur = () => done(null);
 }
@@ -265,7 +267,7 @@ function open(e) {
   if (e.dir) return go(e.p);
   const x = ext(e.name);
   if (editable(e)) edit(e, reload);
-  else if (INLINE.has(x)) window.open(fileURL(e.p, true), '_blank', 'noopener');
+  else if (INLINE.has(x)) quickLook(e);
   else download([e]);
 }
 function download(list) {
@@ -347,16 +349,18 @@ async function props(list = picked()) {
 async function quickLook(e = items[cur]) {
   if (!e || e.dir || !e.p || mode !== 'dir') return;
   const x = ext(e.name), k = kind(e), url = fileURL(e.p, true);
-  if (x === 'pdf') return window.open(url, '_blank', 'noopener'); // the app forbids framing, so PDFs get their own tab
   const d = document.createElement('dialog');
-  d.className = 'ql';
+  d.className = 'ql' + (x === 'pdf' ? ' wide' : '');
   d.innerHTML = `<h2>${esc(e.name)}</h2><div class="ql-b"></div><div class="acts"><span class="dim">${bytes(e.size)} · ${date(e.mtime)}</span>
-    <button class="btn" data-a="dl">${icon('download')}Download</button>${media(e) ? `<button class="btn" data-a="open">${icon('external')}Open</button>` : `<button class="btn" data-a="edit">${icon('edit')}Edit</button>`}<button class="btn primary" data-a="x" autofocus>Close</button></div>`;
+    <button class="btn" data-a="dl">${icon('download')}Download</button>${INLINE.has(x) ? `<button class="btn" data-a="tab">${icon('external')}New tab</button>` : media(e) ? '' : `<button class="btn" data-a="edit">${icon('edit')}Edit</button>`}<button class="btn primary" data-a="x" autofocus>Close</button></div>`;
   const b = $('.ql-b', d);
   if (k === 'image') b.innerHTML = `<img alt="" src="${esc(url)}">`;
-  else if (k === 'video' && INLINE.has(x)) b.innerHTML = `<video controls autoplay src="${esc(url)}"></video>`;
-  else if (k === 'music' && INLINE.has(x)) b.innerHTML = `<audio controls autoplay src="${esc(url)}"></audio>`;
-  else {
+  else if (x === 'pdf') b.innerHTML = `<iframe title="${esc(e.name)}" src="${esc(url)}"></iframe>`; // Chrome and Firefox show PDFs with their own viewer
+  else if ((k === 'video' || k === 'music') && INLINE.has(x)) {
+    b.innerHTML = k === 'video' ? `<video controls autoplay src="${esc(url)}"></video>` : `<audio controls autoplay src="${esc(url)}"></audio>`;
+    // mkv, mov and some codecs play only in some browsers; say so instead of showing a dead player
+    b.firstChild.addEventListener('error', () => { b.innerHTML = `<div class="empty">${icon('warn', 'lg')}<span>This browser cannot play this file. Download it and open it in a player such as VLC.</span></div>`; });
+  } else {
     const pre = document.createElement('pre'); pre.textContent = 'Loading…'; b.append(pre);
     fetch(url + '&text=1', {headers: {Range: 'bytes=0-262143'}}).then(r => r.ok ? r.text() : Promise.reject(new Error(r.statusText))).then(t => {
       pre.textContent = t.includes('\0') ? 'This looks like a binary file; there is no preview.' : t + (e.size > 262144 ? '\n\n… (showing the first 256 KiB)' : '');
@@ -364,7 +368,7 @@ async function quickLook(e = items[cur]) {
   }
   document.body.append(d);
   const close = () => { d.close(); d.remove(); $('#f-list').focus(); };
-  $('.acts', d).onclick = ev => { const a = ev.target.closest('button')?.dataset.a; if (a) close(); if (a === 'dl') download([e]); if (a === 'open') open(e); if (a === 'edit') edit(e, reload); };
+  $('.acts', d).onclick = ev => { const a = ev.target.closest('button')?.dataset.a; if (a) close(); if (a === 'dl') download([e]); if (a === 'tab') window.open(url, '_blank', 'noopener'); if (a === 'edit') edit(e, reload); };
   d.addEventListener('cancel', ev => { ev.preventDefault(); close(); });
   d.addEventListener('click', ev => { if (ev.target === d) close(); });
   d.addEventListener('keydown', ev => {

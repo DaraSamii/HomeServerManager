@@ -199,7 +199,7 @@ export function ask({title, text = '', value, ok = 'OK', danger = false, select}
 
 // ---------- settings ----------
 export const DEFAULTS = {
-  theme: 'auto', accent: '#0a84ff', wall: 'aurora', wallImg: '', bgBlur: 0, bgDim: 20, panelA: 55, panelBlur: 24, solid: false, still: false,
+  theme: 'auto', accent: '#0a84ff', wall: 'aurora', wallImg: '', wallUp: 0, bgBlur: 0, bgDim: 20, panelA: 55, panelBlur: 24, solid: false, still: false,
   dashRefresh: 2, dashRange: 900, tempUnit: 'C', hideVirtual: true,
   filesView: 'list', filesHidden: false, filesPane: true,
   termFont: 14, termFamily: 'mono', termCursor: 'block', termBlink: true, termScroll: 5000, termTheme: 'auto',
@@ -233,7 +233,9 @@ export function apply() {
   h.classList.toggle('solid', S.solid);
   h.classList.toggle('still', S.still);
   const w = $('#wall');
-  if (w) w.style.background = S.wall === 'image' && S.wallImg ? `center/cover no-repeat url("${fileURL(S.wallImg, true)}"), #222` : WALLS[S.wall] || WALLS.aurora;
+  // An image path from Files wins over the uploaded picture; wallUp is the upload time, so a new upload skips the cache.
+  const img = S.wall !== 'image' ? '' : S.wallImg ? fileURL(S.wallImg, true) : S.wallUp ? '/api/wallpaper?v=' + S.wallUp : '';
+  if (w) w.style.background = img ? `center/cover no-repeat url("${img}"), #222` : WALLS[S.wall] || WALLS.aurora;
 }
 darkQ.addEventListener('change', () => { apply(); emit('settings', 'theme'); });
 

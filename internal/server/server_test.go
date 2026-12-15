@@ -27,7 +27,7 @@ func newTest(t *testing.T) (*httptest.Server, *metrics.Procs) {
 	tm := term.NewManager("/bin/sh")
 	t.Cleanup(tm.CloseAll)
 	srv := httptest.NewServer(New(Deps{Procs: p, Sys: metrics.NewSysReader("/proc"), UID: os.Getuid(), UI: ui,
-		Token: testToken, Dash: metrics.NewCollector("/proc", "/sys", "/etc"), Files: fm, Term: tm}))
+		Token: testToken, Dash: metrics.NewCollector("/proc", "/sys", "/etc"), Files: fm, Term: tm, ConfigDir: t.TempDir()}))
 	t.Cleanup(srv.Close)
 	return srv, p
 }

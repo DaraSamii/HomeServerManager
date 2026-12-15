@@ -81,6 +81,9 @@ type Temp struct {
 	Label string  `json:"label"`
 	C     float64 `json:"c"`
 	Crit  float64 `json:"crit,omitempty"`
+	// coretemp "Core N" only: N is a hardware core id with gaps, so name the logical CPUs on that core and their type
+	CPUs []int  `json:"cpus,omitempty"`
+	Kind string `json:"kind,omitempty"` // P, E or LP-E on Intel hybrid CPUs
 }
 
 type Battery struct {
@@ -409,6 +412,7 @@ var cpuChips = map[string]bool{"coretemp": true, "k10temp": true, "zenpower": tr
 func (c *Collector) temps() ([]Temp, float64) {
 	var out []Temp
 	var cpu, max float64
+	cores := c.coreCPUs()
 	dirs, _ := filepath.Glob(filepath.Join(c.sys, "class/hwmon/hwmon*"))
 	for _, d := range dirs {
 		chip := c.read(d, "name")
@@ -427,6 +431,9 @@ func (c *Collector) temps() ([]Temp, float64) {
 			if t.Label == "" {
 				t.Label = strings.TrimPrefix(filepath.Base(base), "temp")
 			}
+			if id, ok := strings.CutPrefix(t.Label, "Core "); ok && chip == "coretemp" {
+				t.CPUs, t.Kind = cores[id].cpus, cores[id].kind
+			}
 			out = append(out, t)
 			if cpuChips[chip] && cpu == 0 {
 				cpu = t.C
@@ -440,6 +447,63 @@ func (c *Collector) temps() ([]Temp, float64) {
 		cpu = max
 	}
 	return out, cpu
+}
+
+type coreInfo struct {
+	cpus []int
+	kind string
+}
+
+// coreCPUs maps a topology core_id to its logical CPUs, and on hybrid Intel CPUs to the core type the kernel's PMU lists give.
+// shortcut: assumes one CPU package (core ids repeat per package); key by package id too when a 2-socket server turns up.
+func (c *Collector) coreCPUs() map[string]coreInfo {
+	kind := map[int]string{}
+	for dir, k := range map[string]string{"cpu_core": "P", "cpu_atom": "E", "cpu_lowpower": "LP-E"} {
+		for _, n := range cpuList(c.read(c.sys, "devices", dir, "cpus")) {
+			kind[n] = k
+		}
+	}
+	out := map[string]coreInfo{}
+	dirs, _ := filepath.Glob(filepath.Join(c.sys, "devices/system/cpu/cpu[0-9]*"))
+	for _, d := range dirs {
+		n, err := strconv.Atoi(strings.TrimPrefix(filepath.Base(d), "cpu"))
+		id := c.read(d, "topology/core_id")
+		if err != nil || id == "" {
+			continue
+		}
+		ci := out[id]
+		ci.cpus = append(ci.cpus, n)
+		if ci.kind == "" {
+			ci.kind = kind[n]
+		}
+		out[id] = ci
+	}
+	for _, ci := range out {
+		sort.Ints(ci.cpus)
+	}
+	return out
+}
+
+// cpuList parses the kernel's CPU list format, e.g. "0-5,8,10-11".
+func cpuList(s string) []int {
+	var out []int
+	for _, part := range strings.Split(s, ",") {
+		a, b, rng := strings.Cut(part, "-")
+		lo, err := strconv.Atoi(a)
+		if err != nil {
+			continue
+		}
+		hi := lo
+		if rng {
+			if hi, err = strconv.Atoi(b); err != nil {
+				continue
+			}
+		}
+		for n := lo; n <= hi; n++ {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 func (c *Collector) battery() []Battery {
