@@ -72,11 +72,11 @@ function render() {
 function sync() {
   for (const b of $$('button[data-k]', root)) b.classList.toggle('on', String(S[b.dataset.k]) === b.dataset.v);
   for (const i of $$('input[data-k]', root)) {
-    const v = S[i.dataset.k];
+    let v = S[i.dataset.k];
     if (i.type === 'checkbox') i.checked = !!v;
     else if (document.activeElement !== i) i.value = v;
     if (i.type === 'range') {
-      if (+i.value !== v) return set(i.dataset.k, +i.value); // a value saved before the slider had 5 steps: snap it, and set() runs sync again
+      if (+i.value !== v) set(i.dataset.k, v = +i.value); // a value saved before the slider had 5 steps: snap it to the knob
       $(`output[data-o="${i.dataset.k}"]`, root).textContent = v + i.dataset.unit;
       i.style.setProperty('--p', (v - i.min) / (i.max - i.min) * 100 + '%'); // filled part of the track in Chrome
     }
