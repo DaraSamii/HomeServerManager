@@ -51,7 +51,7 @@ type Mem struct {
 	Total     uint64 `json:"total"`
 	Used      uint64 `json:"used"` // Total - Available
 	Available uint64 `json:"available"`
-	Cache     uint64 `json:"cache"` // Buffers + Cached + SReclaimable
+	Cache     uint64 `json:"cache"` // MemAvailable - MemFree: cache the kernel can reclaim, so Used + Cache + Free = Total
 	Free      uint64 `json:"free"`
 	SwapTotal uint64 `json:"swapTotal"`
 	SwapUsed  uint64 `json:"swapUsed"`
@@ -300,10 +300,13 @@ func (c *Collector) mem() Mem {
 			kv[strings.TrimSuffix(f[0], ":")] = n * 1024
 		}
 	}
-	m := Mem{Total: kv["MemTotal"], Available: kv["MemAvailable"], Free: kv["MemFree"],
-		Cache: kv["Buffers"] + kv["Cached"] + kv["SReclaimable"], SwapTotal: kv["SwapTotal"]}
+	// Buffers + Cached also counts shared memory (tmpfs), which is not freeable, so the parts would overlap; split Total instead.
+	m := Mem{Total: kv["MemTotal"], Available: kv["MemAvailable"], Free: kv["MemFree"], SwapTotal: kv["SwapTotal"]}
 	if m.Total >= m.Available {
 		m.Used = m.Total - m.Available
+	}
+	if m.Available >= m.Free {
+		m.Cache = m.Available - m.Free
 	}
 	if kv["SwapTotal"] >= kv["SwapFree"] {
 		m.SwapUsed = kv["SwapTotal"] - kv["SwapFree"]

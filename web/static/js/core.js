@@ -302,6 +302,12 @@ export class LineChart {
     g.textAlign = 'center';
     for (let i = 0; i <= 3; i++) { const t = t0 + this.span * i / 3; g.fillText(time(t), clamp(X(t), L + 18, W - R - 18), H - 8); }
     if (pts.length < 2) { g.fillText('Collecting data…', L + pw / 2, T + ph / 2); return; }
+    // the server keeps history only since it started: mark the part of the range it has not collected yet
+    const x0 = X(pts[0].t);
+    if (x0 - L > 40) {
+      g.fillStyle = css('--fill'); g.fillRect(L, T, x0 - L, ph);
+      g.fillStyle = css('--text-3'); g.fillText('No data yet', L + (x0 - L) / 2, T + ph / 2);
+    }
     // lines; a gap over 3 samples (e.g. the server was down) breaks the line
     for (const s of this.series) {
       const col = css(s.color);

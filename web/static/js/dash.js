@@ -14,8 +14,8 @@ const CARDS = [
   ['cores', 'CPU cores', 'cpu', 'w6'],
   ['sensors', 'Sensors', 'temp', 'w8'],
   ['ioHist', 'Disk activity', 'disk', 'w4'],
-  ['storage', 'Storage', 'disk', 'w6'],
-  ['ifaces', 'Network interfaces', 'net', 'w6'],
+  ['storage', 'Storage', 'disk', 'w8'],
+  ['ifaces', 'Network interfaces', 'net', 'w4'],
   ['top', 'Top processes', 'proc', 'w12'],
 ];
 const RANGES = [[300, '5 min'], [900, '15 min'], [3600, '1 hour']];
@@ -46,7 +46,7 @@ export function init(el) {
   charts.netHist = new LineChart($('#b-netHist .plot'), {series: [{key: 'rx', name: 'Download', color: '--s1'}, {key: 'tx', name: 'Upload', color: '--s3'}], fmt: (v, ax) => ax ? bytes(v, 0) + '/s' : rate(v), unit: 1024});
   charts.ioHist = new LineChart($('#b-ioHist .plot'), {series: [{key: 'rd', name: 'Read', color: '--s1'}, {key: 'wr', name: 'Write', color: '--s2'}], fmt: (v, ax) => ax ? bytes(v, 0) + '/s' : rate(v), unit: 1024});
 
-  $('#d-range').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { set('dashRange', +b.dataset.s); drawCharts(); } });
+  $('#d-range').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { set('dashRange', +b.dataset.s); layout(); } });
   $('#d-cust').addEventListener('click', e => menu([{header: 'Show cards'},
     ...CARDS.map(([id, t]) => ({label: t, checked: !st.hidden.includes(id), run: () => toggle('hidden', id)})),
     '-', {label: 'Unfold all', icon: 'down', run: () => { st.folded = []; save(); layout(); }},
@@ -56,7 +56,7 @@ export function init(el) {
     toggle('folded', h.parentElement.dataset.id);
   });
   $('.dash-grid', el).addEventListener('click', e => { const a = e.target.closest('[data-go]'); if (a) location.hash = a.dataset.go; });
-  on('settings', k => { if (['theme', 'accent', 'tempUnit', '*'].includes(k)) { drawCharts(); render(); } if (k === 'hideVirtual') render(); });
+  on('settings', k => { if (['theme', 'accent', 'tempUnit', '*'].includes(k)) { drawCharts(); render(); } if (k === 'hideVirtual') render(); if (k === 'dashRange') layout(); });
   document.addEventListener('visibilitychange', () => { if (live && !document.hidden) poll(); });
   layout();
 }
@@ -178,9 +178,9 @@ function render() {
 
   // Memory
   setMeta('memory', bytes(m.total));
-  body('memory').innerHTML = stack([[m.used, '--s1', 'Used'], [m.cache, '--s7', 'Cache'], [m.free, '--fill-3', 'Free']], m.total) +
-    tiles([['Used', pct(memP), bytes(m.used), memP], ['Available', bytes(m.available)], ['Cache', bytes(m.cache)],
-      ['Swap', m.swapTotal ? pct(swapP) : 'Off', m.swapTotal ? `${bytes(m.swapUsed)} of ${bytes(m.swapTotal)}` : '', m.swapTotal ? swapP : null]]);
+  body('memory').innerHTML = stack([[m.used, '--s1', 'Used'], [m.cache, '--s7', 'Cache'], [m.free, null, 'Free']], m.total) +
+    tiles([['Used', pct(memP), bytes(m.used), memP], ['Available', bytes(m.available), 'free + cache'], ['Cache', bytes(m.cache), 'freed when needed'],
+      ['Swap', m.swapTotal ? pct(swapP) : 'Off', m.swapTotal ? `${bytes(m.swapUsed)} of ${bytes(m.swapTotal)}` : '', m.swapTotal ? swapP : null]], 'pair');
 
   // Power
   body('power').innerHTML = n.battery?.length ? n.battery.map(b => {
@@ -189,10 +189,9 @@ function render() {
     const left = w >= .05 && b.wh ? b.status === 'Discharging' ? ['Time left', dur(b.wh / w * 3600)] : b.status === 'Charging' && b.fullWh ? ['Until full', dur(Math.max(0, b.fullWh - b.wh) / w * 3600)] : null : null;
     setMeta('power', b.ac ? 'On AC power' : 'On battery');
     return `<div class="bat"><div class="batt"><i class="${lv === 'good' ? '' : lv}" style="width:${b.percent}%"></i></div><b class="tnum big">${Math.round(b.percent)}%</b>${badge(lv, b.status)}</div>
-      ${tiles([['Source', b.ac ? 'AC adapter' : 'Battery'], ['Draw', w >= .05 ? w.toFixed(1) + ' W' : 'Idle'], left,
+      ${tiles([left,
         b.wh && ['Energy', b.wh.toFixed(1) + ' Wh', b.fullWh ? `of ${b.fullWh.toFixed(1)} Wh` : ''],
-        b.fullWh && b.designWh && ['Health', pct(b.fullWh / b.designWh * 100), `of ${b.designWh.toFixed(0)} Wh design`],
-        b.cycles && ['Cycles', String(b.cycles)]])}`;
+        b.fullWh && b.designWh && ['Health', pct(b.fullWh / b.designWh * 100), `of ${b.designWh.toFixed(0)} Wh design`]])}`;
   }).join('') : `<div class="empty sm">${icon('power', 'lg')}<span>No battery. Running on mains power.</span></div>`;
 
   // Storage
@@ -207,9 +206,9 @@ function render() {
   // Network
   const nets = n.net.filter(x => !(S.hideVirtual && x.virtual));
   setMeta('ifaces', `${nets.length} shown`);
-  body('ifaces').innerHTML = `<table class="table mini"><thead><tr><th>Interface</th><th class="r">Down</th><th class="r">Up</th><th class="r">Received</th><th class="r">Sent</th></tr></thead>
-    <tbody>${nets.map(x => `<tr><td>${icon(x.virtual ? 'link' : 'net')} ${esc(x.name)}</td><td class="r">${rate(x.in)}</td><td class="r">${rate(x.out)}</td><td class="r dim">${bytes(x.inTotal)}</td><td class="r dim">${bytes(x.outTotal)}</td></tr>`).join('')}</tbody></table>
-    ${nets.length ? '' : '<div class="empty sm">No interfaces</div>'}`;
+  body('ifaces').innerHTML = `<div class="list">${nets.map(x => `<div class="li"><div class="li-ic">${icon(x.virtual ? 'link' : 'net')}</div><div class="li-m">
+    <div class="row2"><b class="ell">${esc(x.name)}</b><span class="tnum">↓ ${rate(x.in)} · ↑ ${rate(x.out)}</span></div>
+    <div class="row2 faint"><span>Total</span><span class="tnum">↓ ${bytes(x.inTotal)} · ↑ ${bytes(x.outTotal)}</span></div></div></div>`).join('') || '<div class="empty sm">No interfaces</div>'}</div>`;
 
   // Sensors: grouped by device; CPU cores as a heat grid, the rest as rows with a bar. Colour runs good -> warning -> critical.
   setMeta('sensors', n.temps.length ? n.temps.length + ' sensors' : '');
@@ -222,7 +221,7 @@ function render() {
     const hot = ts.reduce((a, t) => t.c > a.c ? t : a);
     return `<div class="sg${cores.length ? ' wide' : ''}"><div class="sg-h">${icon(ic)}<b>${esc(gname)}</b><span class="sp"></span><span class="faint">max</span><b class="tnum ${tempLevel(hot.c, hot.crit)}">${flag(hot)}${temp(hot.c)}</b></div>
       ${rest.map(t => `<div class="srow" title="${tip(t)}"><span class="ell">${esc(name(t))}</span><span class="sbar"><i style="width:${heatPos(t) * 100}%;background:${heat(t)}"></i></span><b class="tv tnum ${tempLevel(t.c, t.crit)}">${flag(t)}${temp(t.c)}</b></div>`).join('')}
-      ${cores.length ? `<div class="heat">${cores.map(t => `<div class="hc" title="${tip(t)}" style="--h:${heat(t)}"><span>${esc(t.label.replace('Core ', 'C'))}</span><b class="tv tnum">${flag(t)}${temp(t.c)}</b></div>`).join('')}</div>` : ''}</div>`;
+      ${cores.length ? `<div class="cores-t">${cores.map(t => `<div class="hc" title="${tip(t)}" style="--h:${heat(t)}"><span>${esc(t.label.replace('Core ', 'C'))}</span><b class="tv tnum">${flag(t)}${temp(t.c)}</b></div>`).join('')}</div>` : ''}</div>`;
   }).join('')}</div>` : `<div class="empty sm">${icon('temp', 'lg')}<span>No temperature sensors found</span></div>`;
 
   // Top processes
@@ -248,7 +247,7 @@ const NAMES = [[/^acpitz/, 'ACPI zone'], [/^iwlwifi|^ath|^mt7|^rtw/, 'Wi-Fi card
 const name = t => /^\d+$/.test(t.label) ? (NAMES.find(([re]) => re.test(t.chip))?.[1] ?? t.chip) + (t.label === '1' ? '' : ' ' + t.label) : t.label;
 const group = chip => { const g = GROUPS.find(([re]) => re.test(chip)); return g ? [g[1], g[2]] : [chip, 'temp']; };
 // tiles: label above value, so they sit close together; optional sub-line and meter.
-const tiles = list => `<div class="kv3">${list.filter(Boolean).map(([k, v, sub, p]) => `<div><span class="label">${esc(k)}</span><b>${esc(v)}</b>${sub ? `<span class="faint">${esc(sub)}</span>` : ''}${p != null ? meter(p, 80, 95) : ''}</div>`).join('')}</div>`;
+const tiles = (list, cls = '') => `<div class="kv3 ${cls}">${list.filter(Boolean).map(([k, v, sub, p]) => `<div><span class="label">${esc(k)}</span><b>${esc(v)}</b>${sub ? `<span class="faint">${esc(sub)}</span>` : ''}${p != null ? meter(p, 80, 95) : ''}</div>`).join('')}</div>`;
 // stack: one horizontal bar split into parts, 2 px gaps between them, with a legend that carries the values.
-const stack = (parts, total) => `<div class="stack">${parts.filter(p => p[0] > 0).map(([v, col, name]) => `<i style="flex:${v / total};background:var(${col})" title="${esc(name)}: ${bytes(v)}"></i>`).join('')}</div>
-  <div class="legend">${parts.map(([v, col, name]) => `<span><i style="background:var(${col})"></i>${esc(name)} <b>${bytes(v)}</b></span>`).join('')}</div>`;
+const stack = (parts, total) => `<div class="stack">${parts.filter(p => p[0] > 0 && p[1]).map(([v, col, name]) => `<i style="flex:${v / total};background:var(${col})" title="${esc(name)}: ${bytes(v)}"></i>`).join('')}</div>
+  <div class="legend">${parts.map(([v, col, name]) => `<span><i style="background:${col ? `var(${col})` : 'var(--fill-3)'}"></i>${esc(name)} <b>${bytes(v)}</b></span>`).join('')}</div>`;

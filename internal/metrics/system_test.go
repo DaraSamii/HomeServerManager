@@ -69,7 +69,7 @@ func TestCollectorFixture(t *testing.T) {
 	if !near(d.CPU.User, 35) || !near(d.CPU.System, 10) || !near(d.CPU.IOWait, 5) || !near(d.CPU.Busy, 45) || len(d.CPU.PerCore) != 1 {
 		t.Errorf("cpu: %+v", d.CPU)
 	}
-	if d.Mem.Used != 600*1024 || d.Mem.Cache != 300*1024 || d.Mem.SwapUsed != 50*1024 {
+	if d.Mem.Used != 600*1024 || d.Mem.Cache != 300*1024 || d.Mem.Used+d.Mem.Cache+d.Mem.Free != d.Mem.Total || d.Mem.SwapUsed != 50*1024 {
 		t.Errorf("mem: %+v", d.Mem)
 	}
 	if d.Load[0] != 0.5 || d.Tasks != [2]int{2, 300} || d.Host.OS != "Test OS 1" || d.Host.Uptime != 3600.5 {
