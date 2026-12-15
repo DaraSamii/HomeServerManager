@@ -42,18 +42,28 @@ done
 cd "$(dirname "$0")"
 [ -f go.mod ] || die "run this from the HomeServerManager source folder"
 command -v systemctl >/dev/null || die "systemd is missing; HomeServerManager runs as a systemd service"
-# Check everything first, so one run names every missing package. Each entry: command, Debian/Ubuntu package, Fedora package.
+# Find every missing package, then install them all with apt or dnf. Each entry: command, Debian/Ubuntu package, Fedora package.
 apt="" dnf=""
 for x in ss:iproute2:iproute ip:iproute2:iproute curl:curl:curl gcc:gcc:gcc go:golang-go:golang; do
 	IFS=: read -r c a d <<<"$x"
 	command -v "$c" >/dev/null || { [[ " $apt " == *" $a "* ]] || apt+=" $a"; [[ " $dnf " == *" $d "* ]] || dnf+=" $d"; }
 done
 [ -f /usr/include/security/pam_appl.h ] || { apt+=" libpam0g-dev"; dnf+=" pam-devel"; }
-[ -z "$apt" ] || die "missing packages; install them, then run this again:
-    Debian/Ubuntu: sudo apt install$apt
-    Fedora:        sudo dnf install$dnf
-(or get Go from https://go.dev/dl/)"
 [ -n "$SUDO" ] && { command -v sudo >/dev/null || die "sudo is missing; run this as root instead"; }
+if [ -n "$apt" ]; then
+	if [ -z "$ROOT" ] && command -v apt-get >/dev/null; then
+		say "Installing missing packages:$apt (sudo may ask for your password)"
+		$SUDO apt-get update -q && $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y -q $apt || die "could not install:$apt"
+	elif [ -z "$ROOT" ] && command -v dnf >/dev/null; then
+		say "Installing missing packages:$dnf (sudo may ask for your password)"
+		$SUDO dnf install -y $dnf || die "could not install:$dnf"
+	else
+		die "missing packages; install them, then run this again:
+    Debian/Ubuntu: sudo apt install$apt
+    Fedora:        sudo dnf install$dnf"
+	fi
+	hash -r # find the commands just installed
+fi
 
 # 1. Users and port: keep what is installed unless told otherwise.
 if [ -f "$UNIT" ]; then
