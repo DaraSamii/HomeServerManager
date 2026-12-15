@@ -8,7 +8,7 @@ A Go server with the UI embedded in the binary (plain HTML/CSS/JS in `web/static
 
 - **Dashboard:** live cards for CPU, memory, power and battery, sensors grouped by device with heat colours, storage, network interfaces and top processes, plus history charts. The history is kept in server memory, so it starts empty after every restart.
 - **Processes:** a live table with search, tree view, sortable columns, signals and nice.
-- **Files:** a file manager for the server user's home folder, with trash, rename, copy and move, upload and download, quick look, a copy-path button and a text editor (find and replace, CRLF kept on save, a conflict check when the file changed on disk).
+- **Files:** a file manager for the server user's home folder, with trash, rename, copy and move, upload and download, quick look, previews for photos, PDFs (page 1) and videos, a copy-path button and a text editor (find and replace, CRLF kept on save, a conflict check when the file changed on disk).
 - **Terminal:** a full shell, run as the server user, in xterm.js 6.0.0 (vendored under MIT in `web/static/vendor`).
 - **Settings:** appearance, dashboard, files and terminal options, stored in the browser.
 
@@ -21,6 +21,8 @@ make run        # prints http://127.0.0.1:8787/?token=...
 ```
 
 Static files are embedded with `go:embed`, so rebuild after every change under `web/static`.
+
+Optional tools: `pdftoppm` (poppler-utils) and `ffmpeg` draw the PDF and video previews in Files. Without them those files keep their icons; small images still preview.
 
 - [`PLAN.md`](PLAN.md): goals, architecture, security model, milestones, open questions.
 - [`docs/mockups/`](docs/mockups): a static HTML mockup (`index.html`) and screenshots. All numbers in it are made up.
@@ -41,7 +43,9 @@ Static files are embedded with `go:embed`, so rebuild after every change under `
 - The CasaOS comparison in `PLAN.md` section 1b comes from CasaOS's public README, its two OpenAPI files and its route file names on GitHub. The source code and a running CasaOS were not read, so entries marked "name only" are guesses. Compatibility with CasaOS app manifests is not claimed.
 - The plan makes no claim to follow any standard or specification.
 - The security design (a small root broker, PAM login, one worker process per user) has had no review and no test. A user with `sudo` can read other users' files regardless of this app.
-- The plan and mockup were written with AI assistance (Claude).
+- The sensor tooltips (what "Package", "acpitz" or an NVMe "Composite" reading means) were written from memory, not from the driver documentation.
+- Browser details noted in code comments (right-click event values, which shortcuts the browser keeps, which video formats play) were seen in Chrome only.
+- The plan, mockup, code and tests were written by an AI assistant (Claude). The manual Chrome checks were also run by the assistant.
 
 ## Not affiliated with CasaOS or IceWhale
 
