@@ -59,7 +59,7 @@ func loginRoutes(mux *http.ServeMux, f Front) {
 		log.Printf("login: %s signed in from %s", in.User, ip)
 		// No MaxAge: the browser drops the cookie when it closes, and the server ends the session after its lifetime anyway.
 		http.SetCookie(w, &http.Cookie{Name: f.Cookie, Value: f.Sessions.New(in.User), Path: "/", HttpOnly: true,
-			Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode})
+			Secure: secureConn(r), SameSite: http.SameSiteStrictMode})
 		writeJSON(w, 200, map[string]any{"ok": true, "user": in.User})
 	})
 	mux.HandleFunc("POST /api/logout", func(w http.ResponseWriter, r *http.Request) {
@@ -71,7 +71,7 @@ func loginRoutes(mux *http.ServeMux, f Front) {
 			f.Sessions.End(c.Value)
 		}
 		http.SetCookie(w, &http.Cookie{Name: f.Cookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true,
-			Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode})
+			Secure: secureConn(r), SameSite: http.SameSiteStrictMode})
 		writeJSON(w, 200, map[string]bool{"ok": true})
 	})
 }
@@ -127,4 +127,10 @@ func logRequests(next http.Handler) http.Handler {
 		}()
 		next.ServeHTTP(rec, r.WithContext(context.WithValue(r.Context(), userKey{}, user)))
 	})
+}
+
+// secureConn reports whether the browser uses HTTPS: directly, or to a proxy that says so. A false header only makes
+// the cookie stricter, so the header needs no trust.
+func secureConn(r *http.Request) bool {
+	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
 }

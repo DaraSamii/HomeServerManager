@@ -74,6 +74,8 @@ func serveCmd(args []string) error {
 	service := fs.String("pam-service", "homeservermanager", "PAM service (a file in /etc/pam.d) that checks passwords")
 	state := fs.String("state", stateDef, "folder for the TLS certificate and key")
 	logFile := fs.String("log", logDef, "also append the log to this file")
+	proxy := fs.Bool("proxy", false, "a reverse proxy on this machine forwards to -addr: take the client address from its X-Forwarded-For")
+	extra := fs.String("hosts", "", "comma-separated extra host names to answer to, such as the proxy's public name")
 	fs.Parse(args)
 
 	if *logFile != "" {
@@ -93,10 +95,16 @@ func serveCmd(args []string) error {
 	if err != nil {
 		return err
 	}
-	return serve(*addr, *service, *state, root, accts)
+	hosts := hostNames()
+	for _, h := range strings.Split(*extra, ",") {
+		if h = strings.TrimSpace(h); h != "" {
+			hosts = append(hosts, h)
+		}
+	}
+	return serve(*addr, *service, *state, root, *proxy, hosts, accts)
 }
 
-func serve(addr, service, state string, root bool, accts map[string]account) error {
+func serve(addr, service, state string, root, proxy bool, hosts []string, accts map[string]account) error {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		return err
@@ -130,12 +138,12 @@ func serve(addr, service, state string, root bool, accts map[string]account) err
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM) // systemd stops with SIGTERM
 	defer stop()
-	srv := &http.Server{
-		Addr:              addr,
-		ReadHeaderTimeout: 5 * time.Second,
-		Handler: server.New(server.Front{UI: web.Static(), Sessions: auth.NewSessions(7 * 24 * time.Hour),
-			Cookie: "hsm_" + port, Hosts: hostNames(), Check: check, Backend: ws.get}),
+	h := server.New(server.Front{UI: web.Static(), Sessions: auth.NewSessions(7 * 24 * time.Hour),
+		Cookie: "hsm_" + port, Hosts: hosts, Check: check, Backend: ws.get})
+	if proxy {
+		h = auth.FromProxy(h)
 	}
+	srv := &http.Server{Addr: addr, ReadHeaderTimeout: 5 * time.Second, Handler: h}
 	stopped := make(chan struct{})
 	go func() {
 		defer close(stopped)
