@@ -127,16 +127,16 @@ func TestFromProxy(t *testing.T) {
 		xff  []string // nil: no header
 		want string
 	}{
-		{"127.0.0.1:5", []string{"192.168.2.25"}, "192.168.2.25"},
-		{"[::1]:5", []string{"8.8.8.8, 192.168.2.36"}, "192.168.2.36"},       // only the proxy's own entry counts
-		{"127.0.0.1:5", []string{"8.8.8.8", "192.168.2.36"}, "192.168.2.36"}, // two header lines: the last one
+		{"127.0.0.1:5", []string{"192.168.1.20"}, "192.168.1.20"},
+		{"[::1]:5", []string{"8.8.8.8, 192.168.1.30"}, "192.168.1.30"},       // only the proxy's own entry counts
+		{"127.0.0.1:5", []string{"8.8.8.8", "192.168.1.30"}, "192.168.1.30"}, // two header lines: the last one
 		{"127.0.0.1:5", []string{"fd00::1"}, "fd00::1"},
 		{"127.0.0.1:5", nil, "127.0.0.1"},
 		{"127.0.0.1:5", []string{""}, "400"},
 		{"127.0.0.1:5", []string{"1.2.3.4,"}, "400"},
 		{"127.0.0.1:5", []string{"junk"}, "400"},
 		{"127.0.0.1:5", []string{"1.2.3.4:99"}, "400"},
-		{"192.168.2.25:5", []string{"127.0.0.1"}, "192.168.2.25"}, // a device on the LAN cannot pick its address
+		{"192.168.1.20:5", []string{"127.0.0.1"}, "192.168.1.20"}, // a device on the LAN cannot pick its address
 	} {
 		r := httptest.NewRequest("GET", "/", nil)
 		r.RemoteAddr = c.peer
