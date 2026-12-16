@@ -127,18 +127,23 @@ func ClientIP(r *http.Request) string {
 	return host
 }
 
-// FromProxy trusts a reverse proxy on this machine: for a request from a loopback address that has X-Forwarded-For,
-// it sets RemoteAddr to the last address in that header, which the proxy added. Then the sign-in limit, LocalOnly and
-// the log see each device, not the proxy. A request from any other address keeps its own address.
+// FromProxy trusts a reverse proxy on this machine: for a request from a loopback address, it sets RemoteAddr to the
+// last address in X-Forwarded-For, which the proxy added. Then the sign-in limit, LocalOnly and the log see each
+// device, not the proxy. A request from any other address, or with no valid address in the header, keeps its own.
+// shortcut: every local process is trusted like the proxy, so a local user can choose an address and pass the
+// sign-in limit. Fine while all local users are trusted; else listen on a unix socket that only the proxy can open.
 func FromProxy(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		peer := net.ParseIP(ClientIP(r))
 		xff := r.Header.Values("X-Forwarded-For")
-		if peer != nil && peer.IsLoopback() && len(xff) > 0 {
-			parts := strings.Split(xff[len(xff)-1], ",")
+		if peer == nil || !peer.IsLoopback() || len(xff) == 0 {
+			next.ServeHTTP(w, r)
+			return
+		}
+		parts := strings.Split(xff[len(xff)-1], ",")
+		if ip := net.ParseIP(strings.TrimSpace(parts[len(parts)-1])); ip != nil {
 			r = r.Clone(r.Context())
-			// shortcut: the port is not forwarded, so ":0" stands in; nothing reads the port of RemoteAddr.
-			r.RemoteAddr = net.JoinHostPort(strings.TrimSpace(parts[len(parts)-1]), "0")
+			r.RemoteAddr = net.JoinHostPort(ip.String(), "0") // the proxy does not send the port; nothing reads it
 		}
 		next.ServeHTTP(w, r)
 	})

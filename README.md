@@ -140,6 +140,7 @@ Taken with a demo home folder and demo processes.
 - Only users on the list, with UID 1000 or higher, can sign in.
 - Sign-in limit: 20 failed tries per address per 15 minutes. There is no overall limit, so many devices together can try more passwords.
 - Behind a reverse proxy on the same machine (for example Caddy with a real certificate), listen on `127.0.0.1` and add `-proxy -hosts <public name>`. With `-proxy`, the server takes the client address from the proxy's `X-Forwarded-For`, so the sign-in limit counts each device. Without `-proxy`, all devices share the proxy's address and one device can lock out all users.
+- With `-proxy`, the server trusts every program on the same machine as it trusts the proxy. A local user can send any address and so pass the sign-in limit. Use `-proxy` only if you trust all local users. `-hosts` takes plain host names, with no port. Keep the public name's DNS record on a LAN address.
 - If PAM uses faillock, wrong passwords here can lock the Linux account, also for SSH.
 - HTTPS with a self-signed certificate. Check the fingerprint once.
 - Terminals do not open a PAM or logind session: no `limits.conf`, no audit login UID, no `XDG_RUNTIME_DIR`. `hsmctl restart` or `stop` ends all terminal processes, including tmux. Use SSH for long jobs.
