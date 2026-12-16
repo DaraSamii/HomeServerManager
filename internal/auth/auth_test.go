@@ -132,10 +132,10 @@ func TestFromProxy(t *testing.T) {
 		{"127.0.0.1:5", []string{"8.8.8.8", "192.168.2.36"}, "192.168.2.36"}, // two header lines: the last one
 		{"127.0.0.1:5", []string{"fd00::1"}, "fd00::1"},
 		{"127.0.0.1:5", nil, "127.0.0.1"},
-		{"127.0.0.1:5", []string{""}, "127.0.0.1"},
-		{"127.0.0.1:5", []string{"1.2.3.4,"}, "127.0.0.1"},
-		{"127.0.0.1:5", []string{"junk"}, "127.0.0.1"},
-		{"127.0.0.1:5", []string{"1.2.3.4:99"}, "127.0.0.1"},
+		{"127.0.0.1:5", []string{""}, "400"},
+		{"127.0.0.1:5", []string{"1.2.3.4,"}, "400"},
+		{"127.0.0.1:5", []string{"junk"}, "400"},
+		{"127.0.0.1:5", []string{"1.2.3.4:99"}, "400"},
 		{"192.168.2.25:5", []string{"127.0.0.1"}, "192.168.2.25"}, // a device on the LAN cannot pick its address
 	} {
 		r := httptest.NewRequest("GET", "/", nil)
@@ -143,7 +143,12 @@ func TestFromProxy(t *testing.T) {
 		for _, v := range c.xff {
 			r.Header.Add("X-Forwarded-For", v)
 		}
-		h.ServeHTTP(httptest.NewRecorder(), r)
+		got = ""
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code == 400 {
+			got = "400"
+		}
 		if got != c.want {
 			t.Errorf("%s with %q: got %s, want %s", c.peer, c.xff, got, c.want)
 		}
