@@ -94,11 +94,11 @@ func TestLogin(t *testing.T) {
 		t.Errorf("after logout: %d", code)
 	}
 
-	for range 3 { // with the 2 above, 5 wrong passwords from this address
+	for range 18 { // with the 2 above, 20 wrong passwords from this address
 		send("/api/login", `{"user":"alice","password":"wrong"}`, nil)
 	}
 	if res := send("/api/login", `{"user":"alice","password":"right password"}`, nil); res.StatusCode != 429 {
-		t.Errorf("after 5 failures: %d want 429", res.StatusCode)
+		t.Errorf("after 20 failures: %d want 429", res.StatusCode)
 	}
 }
 

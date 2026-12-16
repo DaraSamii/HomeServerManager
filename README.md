@@ -138,7 +138,8 @@ Taken with a demo home folder and demo processes.
 - A user's password gives a shell as that user, with sudo if the user has sudo. Use strong passwords.
 - The main process runs as root to check passwords (PAM) and start a helper per user. The helper runs with the user's UID and groups and serves their files and terminal.
 - Only users on the list, with UID 1000 or higher, can sign in.
-- Sign-in limit: 5 failed tries per address per 15 minutes. There is no overall limit, so many devices together can try more passwords.
+- Sign-in limit: 20 failed tries per address per 15 minutes. There is no overall limit, so many devices together can try more passwords.
+- Behind a reverse proxy on the same machine (for example Caddy with a real certificate), listen on `127.0.0.1` and add `-proxy -hosts <public name>`. With `-proxy`, the server takes the client address from the proxy's `X-Forwarded-For`, so the sign-in limit counts each device. Without `-proxy`, all devices share the proxy's address and one device can lock out all users.
 - If PAM uses faillock, wrong passwords here can lock the Linux account, also for SSH.
 - HTTPS with a self-signed certificate. Check the fingerprint once.
 - Terminals do not open a PAM or logind session: no `limits.conf`, no audit login UID, no `XDG_RUNTIME_DIR`. `hsmctl restart` or `stop` ends all terminal processes, including tmux. Use SSH for long jobs.

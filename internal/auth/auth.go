@@ -73,9 +73,9 @@ type Limiter struct {
 	now    func() time.Time
 }
 
-// NewLimiter allows 5 failures per address per 15 minutes.
+// NewLimiter allows 20 failures per address per 15 minutes.
 func NewLimiter() *Limiter {
-	return &Limiter{PerIP: 5, Window: 15 * time.Minute, fails: map[string][]time.Time{}, now: time.Now}
+	return &Limiter{PerIP: 20, Window: 15 * time.Minute, fails: map[string][]time.Time{}, now: time.Now}
 }
 
 // Allow reports whether ip may try a password now, and if so counts the try at once, so parallel requests cannot all
@@ -118,13 +118,30 @@ func recent(ts []time.Time, cut time.Time) []time.Time {
 	return ts[i:]
 }
 
-// ClientIP is the address part of r.RemoteAddr. There is no proxy in front, so forwarding headers are ignored.
+// ClientIP is the address part of r.RemoteAddr. Forwarding headers are ignored here: FromProxy reads them, when it is on.
 func ClientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr
 	}
 	return host
+}
+
+// FromProxy trusts a reverse proxy on this machine: for a request from a loopback address that has X-Forwarded-For,
+// it sets RemoteAddr to the last address in that header, which the proxy added. Then the sign-in limit, LocalOnly and
+// the log see each device, not the proxy. A request from any other address keeps its own address.
+func FromProxy(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		peer := net.ParseIP(ClientIP(r))
+		xff := r.Header.Values("X-Forwarded-For")
+		if peer != nil && peer.IsLoopback() && len(xff) > 0 {
+			parts := strings.Split(xff[len(xff)-1], ",")
+			r = r.Clone(r.Context())
+			// shortcut: the port is not forwarded, so ":0" stands in; nothing reads the port of RemoteAddr.
+			r.RemoteAddr = net.JoinHostPort(strings.TrimSpace(parts[len(parts)-1]), "0")
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // LocalOnly refuses requests whose address is not loopback, private (net.IP.IsPrivate: 10/8, 172.16/12, 192.168/16,

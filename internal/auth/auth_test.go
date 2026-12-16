@@ -41,19 +41,19 @@ func TestLimiter(t *testing.T) {
 	now := time.Unix(1000, 0)
 	l := NewLimiter()
 	l.now = func() time.Time { return now }
-	for range 5 {
+	for range 20 {
 		if !l.Allow("10.0.0.2") {
 			t.Fatal("blocked too early")
 		}
 	}
 	if l.Allow("10.0.0.2") {
-		t.Error("6th try allowed")
+		t.Error("21st try allowed")
 	}
 	l.Forgive("10.0.0.2")
 	if !l.Allow("10.0.0.2") {
 		t.Error("a forgiven try still counts")
 	}
-	if !l.Allow("10.0.0.3") { // 6 tries in all so far
+	if !l.Allow("10.0.0.3") { // 21 tries in all so far
 		t.Error("other address blocked")
 	}
 	for i := range 30 {
@@ -82,8 +82,8 @@ func TestLimiterParallel(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	if n.Load() != 5 {
-		t.Errorf("%d parallel tries allowed, want 5", n.Load())
+	if n.Load() != 20 {
+		t.Errorf("%d parallel tries allowed, want 20", n.Load())
 	}
 }
 
@@ -115,6 +115,27 @@ func TestKnownHost(t *testing.T) {
 		h.ServeHTTP(w, r)
 		if w.Code != want {
 			t.Errorf("%q: got %d, want %d", host, w.Code, want)
+		}
+	}
+}
+
+func TestFromProxy(t *testing.T) {
+	var got string
+	h := FromProxy(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got = ClientIP(r) }))
+	for _, c := range []struct{ peer, xff, want string }{
+		{"127.0.0.1:5", "192.168.2.25", "192.168.2.25"},
+		{"[::1]:5", "8.8.8.8, 192.168.2.36", "192.168.2.36"}, // only the proxy's own entry counts
+		{"127.0.0.1:5", "", "127.0.0.1"},
+		{"192.168.2.25:5", "127.0.0.1", "192.168.2.25"}, // a device on the LAN cannot pick its address
+	} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr = c.peer
+		if c.xff != "" {
+			r.Header.Set("X-Forwarded-For", c.xff)
+		}
+		h.ServeHTTP(httptest.NewRecorder(), r)
+		if got != c.want {
+			t.Errorf("%s with %q: got %s, want %s", c.peer, c.xff, got, c.want)
 		}
 	}
 }
