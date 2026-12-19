@@ -149,8 +149,9 @@ function render() {
   body('overview').innerHTML = `<div class="ovs">` +
     ring('CPU', [{v: c.user, color: '--s1', title: 'User'}, {v: c.system, color: '--s2', title: 'System'}, {v: c.iowait, color: '--s3', title: 'I/O wait'}, {v: c.steal, color: '--s4', title: 'Steal'}],
       pct(c.busy), `${c.perCore.length} cores`, [['--s1', 'User', pct(c.user, 1)], ['--s2', 'System', pct(c.system, 1)], ['--s3', 'I/O wait', pct(c.iowait, 1)]], '#proc') +
-    ring('Memory', [{v: memP, color: '--s1', title: 'Used'}, {v: m.cache / m.total * 100, color: '--s7', title: 'Cache'}],
-      pct(memP), bytes(m.total), [['--s1', 'Used', bytes(m.used)], ['--s7', 'Cache', bytes(m.cache)], ['--fill-3', 'Free', bytes(m.free)]]) +
+    // cache is reclaimable, so only Used fills the ring; cache shows grey like Free
+    ring('Memory', [{v: memP, color: '--s1', title: 'Used'}],
+      pct(memP), bytes(m.total), [['--s1', 'Used', bytes(m.used)], ['--fill-3', 'Cache', bytes(m.cache)], ['--fill-3', 'Free', bytes(m.free)]]) +
     ring('Swap', [{v: swapP, color: '--s2', title: 'Used'}], m.swapTotal ? pct(swapP) : 'Off', m.swapTotal ? bytes(m.swapTotal) : '',
       [['--s2', 'Used', bytes(m.swapUsed)], ['--fill-3', 'Free', bytes(m.swapTotal - m.swapUsed)]]) +
     ring(homeDisk?.mount === '/home' ? 'Home disk' : 'Disk', [{v: diskP(homeDisk), color: '--s3', title: 'Used'}], pct(diskP(homeDisk)), homeDisk ? bytes(homeDisk.total) : '',
@@ -178,7 +179,7 @@ function render() {
 
   // Memory
   setMeta('memory', bytes(m.total));
-  body('memory').innerHTML = stack([[m.used, '--s1', 'Used'], [m.cache, '--s7', 'Cache'], [m.free, null, 'Free']], m.total) +
+  body('memory').innerHTML = stack([[m.used, '--s1', 'Used'], [m.cache, null, 'Cache'], [m.free, null, 'Free']], m.total) +
     tiles([['Used', pct(memP), bytes(m.used), memP], ['Available', bytes(m.available), 'free + cache'], ['Cache', bytes(m.cache), 'freed when needed'],
       ['Swap', m.swapTotal ? pct(swapP) : 'Off', m.swapTotal ? `${bytes(m.swapUsed)} of ${bytes(m.swapTotal)}` : '', m.swapTotal ? swapP : null]], 'pair');
 
