@@ -72,4 +72,10 @@ if UFW="" ./hsmctl firewall install 8787 "" 2>/dev/null; then fail "went on with
 [ ! -s "$FWLOG" ] || fail "changed the firewall without knowing its status"
 UFW="Status: inactive" ./hsmctl firewall install 8787 "" >/dev/null
 [ "$(tr '\n' ';' <"$FWLOG")" = "allow 2222/tcp;allow 22/tcp;--force enable;" ] || fail "first install with ufw off: $(cat "$FWLOG")"
+
+# install.sh must not take an update for a first install when the settings file has lost its port.
+for c in ss ip gcc go ffmpeg pdftoppm; do ln -sf sleep "$T/bin/$c"; done
+sed -i '/^PORT=/d' "$T/etc/homeservermanager/homeservermanager.conf"
+if out=$(./install.sh --port 8787 2>&1); then fail "updated without knowing the old port"; fi
+[[ $out == *"no PORT= line"* ]] || fail "update without the old port: $out"
 echo "hsmctl: ok"

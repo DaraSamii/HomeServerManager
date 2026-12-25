@@ -75,6 +75,8 @@ elif [ -f "$UNIT" ]; then # installed before the settings file existed: the valu
 	OLD_PORT=$(sed -n 's/.*-addr 0\.0\.0\.0:\([0-9]*\).*/\1/p' "$UNIT")
 	[ -n "$USERS" ] || USERS=$(sed -n 's/.*-users \([^ ]*\).*/\1/p' "$UNIT")
 fi
+# Without the old port, step 5 would take an update for a first install and set up the firewall.
+[ ! -f "$UNIT" ] && [ ! -f "$CONF" ] || [ -n "$OLD_PORT" ] || die "installed, but no PORT= line in $CONF: add it, then run again"
 [ -n "$PORT" ] || PORT=$OLD_PORT
 [ -n "$USERS" ] || USERS=$(id -un)
 list="" # rebuilt from the checked names, so "a b", "a,,b" and repeats become a clean a,b
