@@ -9,5 +9,6 @@ build:
 test:
 	$(GO) vet ./... && $(GO) test ./...
 	node --no-warnings --test web/proc_test.mjs
+	./hsmctl_test.sh
 run: build
 	$(BIN) serve -addr $(ADDR) -pam-service password-auth -users $$(id -un)

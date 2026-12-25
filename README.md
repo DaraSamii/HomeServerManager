@@ -69,7 +69,7 @@ The server makes its own certificate, so the browser shows a warning. Check the 
 | Add or remove a user | `hsmctl users add NAME`, `hsmctl users remove NAME` |
 | Show settings | `hsmctl config` |
 | Show the log | `hsmctl logs`, `hsmctl logs -f` |
-| Update | `hsmctl update` (as your normal user) |
+| Update to the newest `main` on GitHub | `hsmctl update` (as your normal user; open terminals close) |
 | Show version | `hsmctl version` |
 | Remove | `hsmctl uninstall` (users' files stay) |
 | New certificate (after an IP change) | `sudo rm /var/lib/homeservermanager/*.pem`, then `hsmctl restart` |

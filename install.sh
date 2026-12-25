@@ -199,12 +199,9 @@ if [ -n "$OLD_PORT" ] && ! systemctl is-enabled -q "$NAME" 2>/dev/null && ! syst
 	exit 0
 fi
 $SUDO systemctl enable -q "$NAME"
+say "Starting the service. A terminal open in the dashboard closes now: reload the page and sign in again."
 if systemctl is-active -q "$NAME"; then $SUDO systemctl restart "$NAME"; else $SUDO systemctl start "$NAME"; fi
-for _ in $(seq 20); do
-	curl -skf "https://127.0.0.1:$PORT/api/health" >/dev/null && break
-	sleep 0.5
-done
-curl -skf "https://127.0.0.1:$PORT/api/health" >/dev/null || die "the service did not start. See: hsmctl logs"
+"$CTL" wait-up "$PORT"
 
 echo
 say "Running on port $PORT. Users: $USERS"

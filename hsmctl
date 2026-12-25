@@ -57,9 +57,13 @@ apply() {
 	fi
 }
 
+# loopback: true if the service listens on this machine only, as plain HTTP (a systemd drop-in does this behind a reverse proxy).
+loopback() { [[ "$(systemctl show -p ExecStart --value "$NAME" 2>/dev/null)" == *"-addr 127.0.0.1:"* ]]; }
+
 # firewall open|close PORT: changes the port in firewalld or ufw if one of them is running.
 firewall() {
 	local verb=$1 port=$2
+	if [ "$verb" = open ] && loopback; then return 0; fi # nothing on the network can reach it
 	if systemctl is-active -q firewalld 2>/dev/null; then
 		if [ "$verb" = open ]; then
 			$SUDO firewall-cmd -q --query-port="$port/tcp" 2>/dev/null && return 0
@@ -84,8 +88,10 @@ firewall() {
 
 # wait_up PORT: waits up to 10 s for the server to answer.
 wait_up() {
+	local scheme=https
+	if loopback; then scheme=http; fi
 	for _ in $(seq 20); do
-		curl -skf "https://127.0.0.1:$1/api/health" >/dev/null && return 0
+		curl -skf "$scheme://127.0.0.1:$1/api/health" >/dev/null && return 0
 		sleep 0.5
 	done
 	die "no answer on port $1. See: hsmctl logs"
@@ -94,6 +100,10 @@ wait_up() {
 urls() {
 	local port fp
 	port=$(unit_port)
+	if loopback; then
+		say "It listens on http://127.0.0.1:$port only. Open it through your reverse proxy."
+		return 0
+	fi
 	say "Open on a computer in the same network:"
 	ip -4 -o addr show scope global | awk '$2 !~ /^(docker|br-|veth|virbr|tun|wg|tailscale)/ {split($4, a, "/"); print "    https://" a[1] ":'"$port"'"}'
 	echo "    https://$(hostname).local:$port   (if .local names work)"
@@ -180,6 +190,7 @@ uninstall)
 	say "Removed. Users' files were not touched." ;;
 url) need_unit; urls ;;
 firewall) firewall "${2:?open or close}" "${3:?port}" ;; # used by install.sh
+wait-up) wait_up "${2:?port}" ;;                            # used by install.sh
 check-user) check_user "${2:-}" ;;                          # used by install.sh
 -h | --help | help | "") sed -n '2,14s/^# \{0,1\}//p' "$0" ;;
 *) die "unknown command $1 (see hsmctl help)" ;;
