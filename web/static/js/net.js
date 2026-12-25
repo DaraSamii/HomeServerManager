@@ -105,10 +105,17 @@ export function init(el) {
       ${card('w12', 'lock', 'Firewall rules', 'n-fw')}
     </div></div>`;
   document.body.insertAdjacentHTML('beforeend', '<div class="tip ntip" id="n-tip" role="tooltip" hidden></div>');
-  const over = e => tip(e.target.closest('[data-k]'));
-  el.addEventListener('pointerover', over);
-  el.addEventListener('focusin', over);
-  el.addEventListener('click', over); // a tap: phones have no hover
+  // Mouse: hover. Keyboard: focus. Touch: a double tap opens the card, a single tap closes it.
+  const at = e => e.target.closest('[data-k]');
+  let touch = false, tapped = null, tapTime = 0;
+  el.addEventListener('pointerdown', e => { touch = e.pointerType === 'touch'; }, true);
+  el.addEventListener('pointerover', e => { if (e.pointerType !== 'touch') tip(at(e)); });
+  el.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) tip(at(e)); });
+  el.addEventListener('click', e => {
+    const key = at(e)?.dataset.k, twice = key && key === tapped && e.timeStamp - tapTime < 400;
+    tip(!touch || twice ? at(e) : null);
+    [tapped, tapTime] = twice ? [null, 0] : [key, e.timeStamp];
+  });
   el.addEventListener('pointerleave', () => tip(null));
   el.addEventListener('focusout', () => tip(null));
   el.addEventListener('scroll', () => tip(null), true);
