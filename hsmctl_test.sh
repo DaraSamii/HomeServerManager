@@ -44,4 +44,32 @@ export ADDR=0.0.0.0 SCHEME=https
 grep -q -- --add-port=8787/tcp "$FWLOG" || fail "did not open the firewall"
 SCHEME=none
 if ./hsmctl restart >/dev/null 2>&1; then fail "restart passed with no answer"; fi
+
+# The firewall step of install.sh, with ufw instead of firewalld.
+cat >"$T/bin/systemctl" <<'S'
+#!/bin/sh
+[ "$1" = show ] && echo "{ argv[]=homeservermanager serve -addr $ADDR:\${PORT} ; }"
+[ "$1" != is-active ]
+S
+cat >"$T/bin/ufw" <<'S'
+#!/bin/sh
+[ "$1" = status ] && { echo "$UFW"; [ -n "$UFW" ]; exit; }
+echo "$*" >>"$FWLOG"
+S
+printf '#!/bin/sh\necho port 2222\n' >"$T/bin/sshd"
+chmod +x "$T"/bin/*
+export UFW="Status: active"
+: >"$FWLOG"
+./hsmctl firewall install 8787 8787
+UFW="Status: inactive" ./hsmctl firewall install 8787 8787
+[ ! -s "$FWLOG" ] || fail "an update changed the firewall: $(cat "$FWLOG")"
+./hsmctl firewall install 8790 8787
+./hsmctl firewall install 8787 ""
+grep -q '^allow from 192.168.0.0/16 to any port 8787 ' "$FWLOG" || fail "first install did not open the port for the LAN"
+if grep -Eq '^allow [0-9]|port (22|2222) |enable' "$FWLOG"; then fail "opened a port to everyone or changed SSH with ufw on: $(cat "$FWLOG")"; fi
+: >"$FWLOG"
+if UFW="" ./hsmctl firewall install 8787 "" 2>/dev/null; then fail "went on without knowing the ufw status"; fi
+[ ! -s "$FWLOG" ] || fail "changed the firewall without knowing its status"
+UFW="Status: inactive" ./hsmctl firewall install 8787 "" >/dev/null
+[ "$(tr '\n' ';' <"$FWLOG")" = "allow 2222/tcp;allow 22/tcp;--force enable;" ] || fail "first install with ufw off: $(cat "$FWLOG")"
 echo "hsmctl: ok"

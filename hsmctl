@@ -86,6 +86,29 @@ firewall() {
 	fi
 }
 
+# firewall_install PORT OLD_PORT: the firewall step of install.sh. OLD_PORT is empty on a first install.
+# An update that keeps its port changes no rule, and rules are never added for SSH when ufw is already on: they are the owner's.
+firewall_install() {
+	local port=$1 old=$2 st p others ssh_ports
+	[ "$port" != "$old" ] || return 0
+	if [ -z "$old" ] && ! systemctl is-active -q firewalld 2>/dev/null; then
+		st=$($SUDO env LC_ALL=C ufw status) || die "could not read the ufw status"
+		if [[ $st == *"Status: inactive"* ]]; then
+			# Turning ufw on blocks everything else, so allow SSH first: this session and later logins keep working.
+			ssh_ports="$($SUDO sshd -T 2>/dev/null | awk '/^port /{print $2}' || true) 22"
+			for p in $ssh_ports; do $SUDO ufw allow "$p/tcp" >/dev/null || die "could not allow SSH in ufw"; done
+			$SUDO ufw --force enable >/dev/null || die "could not enable ufw"
+			say "Turned on the ufw firewall. Allowed: SSH, and port $port from the LAN."
+			# Other services listening on the network are now blocked: say which, and how to allow them.
+			others=$(ss -tlnH | awk '{print $4}' | LC_ALL=C grep -Ev '^(127\.|\[::1\])' | sed 's/.*://' | sort -un | LC_ALL=C grep -vxE "$(echo $ssh_ports | tr ' ' '|')|$port" | tr '\n' ' ' || true)
+			[ -z "$others" ] || echo "note: ufw now blocks these listening TCP ports: $others
+      Allow one from the LAN: sudo ufw allow from 192.168.0.0/16 to any port N proto tcp"
+		fi
+	fi
+	firewall open "$port" || echo "warning: could not open port $port in the firewall"
+	[ -z "$old" ] || firewall close "$old"
+}
+
 # wait_up PORT: waits up to 10 s for the server to answer.
 wait_up() {
 	local scheme=https
@@ -189,7 +212,8 @@ uninstall)
 	$SUDO rm -f "$ROOT/usr/local/bin/hsmctl"
 	say "Removed. Users' files were not touched." ;;
 url) need_unit; urls ;;
-firewall) firewall "${2:?open or close}" "${3:?port}" ;; # used by install.sh
+firewall) # used by install.sh
+	if [ "${2:-}" = install ]; then firewall_install "${3:?port}" "${4:-}"; else firewall "${2:?open or close}" "${3:?port}"; fi ;;
 wait-up) wait_up "${2:?port}" ;;                            # used by install.sh
 check-user) check_user "${2:-}" ;;                          # used by install.sh
 -h | --help | help | "") sed -n '2,14s/^# \{0,1\}//p' "$0" ;;

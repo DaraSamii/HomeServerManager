@@ -37,8 +37,9 @@ cd HomeServerManager
 - Installs missing packages (Go, gcc, curl, iproute, PAM headers, ffmpeg, poppler-utils) with apt or dnf. sudo asks for your password.
 - Go must be 1.21 or newer. The first build downloads the Go version the project needs (internet required).
 - Starts the `homeservermanager` service on port 8787 (or the next free port) and enables it at boot.
-- Firewall:
+- Firewall, on the first install only (an update that keeps its port changes no firewall rule):
   - firewalld active: opens the port in firewalld.
+  - ufw already on: opens the port from LAN ranges only. It does not touch your SSH rules.
   - Otherwise: installs and turns on ufw. It allows SSH first, then the port from LAN ranges only, and blocks other incoming traffic.
 - At first, only you can sign in. Add users with `hsmctl users add NAME`.
 

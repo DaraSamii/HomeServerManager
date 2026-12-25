@@ -48,8 +48,8 @@ for x in ss:iproute2:iproute ip:iproute2:iproute curl:curl:curl gcc:gcc:gcc go:g
 	command -v "$c" >/dev/null || { [[ " $apt " == *" $a "* ]] || apt+=" $a"; [[ " $dnf " == *" $d "* ]] || dnf+=" $d"; }
 done
 [ -f /usr/include/security/pam_appl.h ] || { apt+=" libpam0g-dev"; dnf+=" pam-devel"; }
-# Without firewalld, ufw guards the port (step 5). It is in /usr/sbin, which a normal user's PATH may not have.
-systemctl is-active -q firewalld 2>/dev/null || command -v ufw >/dev/null || [ -x /usr/sbin/ufw ] || { apt+=" ufw"; dnf+=" ufw"; }
+# First install without firewalld: ufw guards the port (step 5). It is in /usr/sbin, which a normal user's PATH may not have.
+[ -f "$UNIT" ] || systemctl is-active -q firewalld 2>/dev/null || command -v ufw >/dev/null || [ -x /usr/sbin/ufw ] || { apt+=" ufw"; dnf+=" ufw"; }
 [ -n "$SUDO" ] && { command -v sudo >/dev/null || die "sudo not found: run as root instead"; }
 if [ -n "$apt" ]; then
 	if [ -z "$ROOT" ] && command -v apt-get >/dev/null; then
@@ -176,24 +176,9 @@ if [ -f "$HOME/.config/systemd/user/$NAME.service" ]; then
 	echo "note: ~/.config/$NAME is not used any more. You can delete it."
 fi
 
-# 5. Start, open the firewall, and wait until it answers.
+# 5. Set up the firewall (an update leaves it alone), start, and wait until it answers.
 $SUDO systemctl daemon-reload
-# Without firewalld: turn on ufw (deny other incoming), SSH allowed first so this session and later logins keep working.
-if ! systemctl is-active -q firewalld 2>/dev/null; then
-	ssh_ports="$($SUDO sshd -T 2>/dev/null | awk '/^port /{print $2}' || true) 22"
-	for p in $ssh_ports; do $SUDO ufw allow "$p/tcp" >/dev/null || die "could not allow SSH in ufw"; done
-	ufw_was=$($SUDO env LC_ALL=C ufw status)
-	$SUDO ufw --force enable >/dev/null || die "could not enable ufw"
-	if [[ $ufw_was == *inactive* ]]; then
-		say "Turned on the ufw firewall. Allowed: SSH, and port $PORT from the LAN."
-		# Other services listening on the network are now blocked: say which, and how to allow them.
-		others=$(ss -tlnH | awk '{print $4}' | LC_ALL=C grep -Ev '^(127\.|\[::1\])' | sed 's/.*://' | sort -un | LC_ALL=C grep -vxE "$(echo $ssh_ports | tr ' ' '|')|$PORT${OLD_PORT:+|$OLD_PORT}" | tr '\n' ' ' || true)
-		[ -n "$others" ] && echo "note: ufw now blocks these listening TCP ports: $others
-      Allow one from the LAN: sudo ufw allow from 192.168.0.0/16 to any port N proto tcp"
-	fi
-fi
-"$CTL" firewall open "$PORT" || echo "warning: could not open port $PORT in the firewall"
-if [ -n "$OLD_PORT" ] && [ "$OLD_PORT" != "$PORT" ]; then "$CTL" firewall close "$OLD_PORT"; fi
+"$CTL" firewall install "$PORT" "$OLD_PORT"
 if [ -n "$OLD_PORT" ] && ! systemctl is-enabled -q "$NAME" 2>/dev/null && ! systemctl is-active -q "$NAME"; then
 	say "Updated. The service is off. Start it with: hsmctl start"
 	exit 0
