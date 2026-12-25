@@ -7,6 +7,7 @@ globalThis.localStorage = {getItem: k => store[k] ?? null, setItem: (k, v) => { 
 globalThis.matchMedia = () => ({matches: false, addEventListener() {}});
 globalThis.addEventListener = () => {};
 const {treeRows} = await import('./static/js/proc.js');
+const {netName} = await import('./static/js/dash.js');
 
 test('treeRows: order, depth, guide colours and groups', () => {
   // 1 ─┬ 2 ─ 4
@@ -30,4 +31,12 @@ const {ctrlChar} = await import('./static/js/core.js');
 
 test('ctrlChar: the control codes a terminal expects', () => {
   assert.deepEqual(['c', 'C', '[', ' ', '1', 'é'].map(ctrlChar), ['\x03', '\x03', '\x1b', '\0', '1', 'é']);
+});
+
+test('netName: plain names for network interfaces', () => {
+  const v = name => netName({name, virtual: true});
+  assert.equal(netName({name: 'wlp2s0', wifi: true}), 'Wi-Fi');
+  assert.equal(netName({name: 'enx4c0000000000'}), 'LAN');
+  assert.equal(netName({name: 'wwan0'}), 'Mobile data');
+  assert.deepEqual(['docker0', 'br-eee16403441e', 'veth1', 'wg0', 'br-lan'].map(v), ['Docker network', 'Docker network', 'Container', 'VPN', 'Virtual network']);
 });

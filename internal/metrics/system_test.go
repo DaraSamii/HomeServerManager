@@ -34,10 +34,12 @@ func TestCollectorFixture(t *testing.T) {
 		"proc/meminfo":                                   "MemTotal: 1000 kB\nMemFree: 100 kB\nMemAvailable: 400 kB\nBuffers: 50 kB\nCached: 200 kB\nSReclaimable: 50 kB\nSwapTotal: 200 kB\nSwapFree: 150 kB\n",
 		"proc/loadavg":                                   "0.50 0.25 0.10 2/300 999\n",
 		"proc/uptime":                                    "3600.5 100\n",
-		"proc/net/dev":                                   "Inter-|\n face |\n    lo: 9 0 0 0 0 0 0 0 9 0 0 0 0 0 0 0\n  eth0: 1000 0 0 0 0 0 0 0 2000 0 0 0 0 0 0 0\n  tun0: 5 0 0 0 0 0 0 0 5 0 0 0 0 0 0 0\n",
+		"proc/net/dev":                                   "Inter-|\n face |\n    lo: 9 0 0 0 0 0 0 0 9 0 0 0 0 0 0 0\n  eth0: 1000 0 0 0 0 0 0 0 2000 0 0 0 0 0 0 0\n  tun0: 5 0 0 0 0 0 0 0 5 0 0 0 0 0 0 0\n  wlp2s0: 5 0 0 0 0 0 0 0 5 0 0 0 0 0 0 0\n",
 		"proc/diskstats":                                 "   8 0 sda 1 0 10 0 1 0 20 0 0 0 0\n   8 1 sda1 1 0 10 0 1 0 20 0 0 0 0\n",
 		"sys/block/sda/device/x":                         "",
 		"sys/class/net/eth0/device/x":                    "",
+		"sys/class/net/wlp2s0/device/x":                  "",
+		"sys/class/net/wlp2s0/phy80211/x":                "",
 		"sys/class/hwmon/hwmon0/name":                    "nvme",
 		"sys/class/hwmon/hwmon0/temp1_input":             "70000",
 		"sys/class/hwmon/hwmon1/name":                    "coretemp",
@@ -70,7 +72,7 @@ func TestCollectorFixture(t *testing.T) {
 	put(t, root, map[string]string{
 		// +60 user, +10 nice, +20 system, +100 idle, +10 iowait: total 200
 		"proc/stat":      "cpu  160 10 120 900 10 0 0 0 0 0\ncpu0 160 10 120 900 10 0 0 0 0 0\n",
-		"proc/net/dev":   "  eth0: 3000 0 0 0 0 0 0 0 6000 0 0 0 0 0 0 0\n  tun0: 105 0 0 0 0 0 0 0 5 0 0 0 0 0 0 0\n",
+		"proc/net/dev":   "  eth0: 3000 0 0 0 0 0 0 0 6000 0 0 0 0 0 0 0\n  tun0: 105 0 0 0 0 0 0 0 5 0 0 0 0 0 0 0\n  wlp2s0: 5 0 0 0 0 0 0 0 5 0 0 0 0 0 0 0\n",
 		"proc/diskstats": "   8 0 sda 1 0 14 0 1 0 28 0 0 0 0\n",
 	})
 	c.Sample(t0.Add(2 * time.Second))
@@ -85,7 +87,7 @@ func TestCollectorFixture(t *testing.T) {
 	if d.Load[0] != 0.5 || d.Tasks != [2]int{2, 300} || d.Host.OS != "Test OS 1" || d.Host.Uptime != 3600.5 {
 		t.Errorf("load/host: %v %v %+v", d.Load, d.Tasks, d.Host)
 	}
-	if len(d.Net) != 2 || d.Net[0].Name != "eth0" || d.Net[0].In != 1000 || d.Net[0].Out != 2000 || d.Net[0].Virtual || !d.Net[1].Virtual {
+	if len(d.Net) != 3 || d.Net[0].Name != "eth0" || d.Net[0].In != 1000 || d.Net[0].Out != 2000 || d.Net[0].Virtual || !d.Net[1].Virtual || d.Net[0].WiFi || !d.Net[2].WiFi {
 		t.Errorf("net: %+v", d.Net)
 	}
 	if len(d.DiskIO) != 1 || d.DiskIO[0].In != 4*512/2 || d.DiskIO[0].Out != 8*512/2 {
