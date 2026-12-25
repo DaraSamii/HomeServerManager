@@ -22,6 +22,23 @@ const tabs = new Map(); // id -> session
 // "Open terminal here" may fire before init; keep the folder and open it once the tab exists.
 on('open-term', cwd => { if (ready) open(cwd); else pendingCwd = cwd; });
 on('settings', k => { if (k === '*' || k?.startsWith('term') || k === 'theme') for (const s of tabs.values()) style(s); });
+// xterm does not scroll on touch, so a one-finger drag moves the scrollback line by line.
+// Full-screen programs (less, vim) have no scrollback: they get one wheel event per line instead.
+// shortcut: no momentum after the finger lifts, add it if long scrollbacks feel slow.
+function touchScroll(term) {
+  const el = term.element, screen = $('.xterm-screen', el);
+  let y = null;
+  el.addEventListener('touchstart', e => { y = e.touches.length === 1 ? e.touches[0].clientY : null; }, {passive: true});
+  el.addEventListener('touchmove', e => {
+    if (y === null || e.touches.length !== 1) return;
+    const t = e.touches[0], h = screen.clientHeight / term.rows, n = Math.trunc((y - t.clientY) / h);
+    if (!n) return;
+    y -= n * h;
+    if (term.buffer.active.type === 'normal') { term.scrollLines(n); return; }
+    for (let i = 0; i < Math.abs(n); i++) screen.dispatchEvent(new WheelEvent('wheel', {deltaY: Math.sign(n), deltaMode: 1, clientX: t.clientX, clientY: t.clientY, bubbles: true, cancelable: true}));
+  }, {passive: true});
+}
+
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { for (const s of tabs.values()) style(s); });
 
 export function init(el) {
@@ -82,6 +99,7 @@ function add(info) {
   term.loadAddon(fitter);
   term.loadAddon(new WebLinksAddon((e, uri) => window.open(uri, '_blank', 'noopener')));
   term.open(box);
+  touchScroll(term);
   const tab = document.createElement('div');
   tab.className = 'tt'; tab.dataset.id = info.id; tab.title = info.cwd;
   tab.innerHTML = `${icon('term')}<span class="ell">${esc(info.cwd.split('/').pop() || '/')}</span><button class="x" title="Close (Alt+Shift+W)">${icon('x')}</button>`;

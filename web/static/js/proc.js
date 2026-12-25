@@ -139,6 +139,7 @@ function render() {
   for (const b of $$('#p-scope button')) b.classList.toggle('on', b.dataset.s === st.scope);
   $('#p-tree').classList.toggle('on', st.tree);
   $('#p-pause').classList.toggle('on', paused);
+  $('#p-pause').title = paused ? 'Resume' : 'Pause'; // phones hide the text
   $('#p-pause').innerHTML = icon(paused ? 'play' : 'pause') + `<span>${paused ? 'Resume' : 'Pause'}</span>`;
 
   const cols = COLS.filter(c => st.cols.includes(c.k));

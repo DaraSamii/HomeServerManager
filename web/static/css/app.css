@@ -1,7 +1,7 @@
 /* App layout: shell, then one block per tab. Tokens and shared components are in ds.css. */
 
 /* ---------- shell ---------- */
-.app{position:fixed;inset:0;display:grid;grid-template-rows:auto 1fr;gap:14px;padding:14px 16px 16px}
+.app{position:fixed;inset:0;display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr);gap:14px;padding:14px 16px 16px}
 .top{height:52px;border-radius:var(--r-xl);display:flex;align-items:center;gap:16px;padding:0 10px 0 14px;position:relative;z-index:5}
 .brand{display:flex;align-items:center;gap:10px;font-weight:650;font-size:var(--fs-md);letter-spacing:-.2px;min-width:150px}
 .logo{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;color:#fff;
@@ -47,7 +47,7 @@
 
 /* ---------- charts ---------- */
 .chart{position:relative;height:180px}
-.chart canvas{position:absolute;inset:0;cursor:crosshair}
+.chart canvas{position:absolute;inset:0;cursor:crosshair;touch-action:pan-y}
 .donut{width:118px;height:118px;display:block}
 .donut circle{transition:stroke-dasharray var(--t3) var(--ease),stroke-dashoffset var(--t3) var(--ease)}
 .donut .dv{font-size:17px;font-weight:700;fill:var(--text);font-variant-numeric:tabular-nums}
@@ -181,7 +181,7 @@
 .more:hover{text-decoration:underline}
 
 /* ---------- processes ---------- */
-.proc{height:100%;display:grid;grid-template-rows:auto 1fr;gap:14px;min-height:0}
+.proc{height:100%;display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr);gap:14px;min-height:0}
 .chips4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
 @media (max-width:900px){.chips4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .sumc{padding:12px 14px;display:flex;flex-direction:column;gap:5px;border-radius:var(--r-l)}
@@ -298,12 +298,12 @@ td.heat{background:linear-gradient(to left,color-mix(in srgb,var(--accent) calc(
 .tt .x .ic{width:12px;height:12px}
 .tm-body{flex:1;min-height:0;position:relative;padding:10px 4px 4px 12px}
 .tm-body>div{position:absolute;inset:10px 4px 4px 12px}
-.tm-body .xterm{height:100%}
+.tm-body .xterm{height:100%;touch-action:none}
 .tm-body .xterm-viewport{background:transparent!important}
 .tm .empty{height:100%}
 
 /* ---------- settings ---------- */
-.set{height:100%;overflow-y:auto}
+.set{height:100%;overflow-y:auto;overscroll-behavior:contain}
 .set-in{max-width:880px;margin:0 auto;display:flex;flex-direction:column;gap:14px;padding:2px 2px 20px}
 .set-in>h1{font-size:var(--fs-2xl);font-weight:700;letter-spacing:-.5px;padding:4px 4px 0;text-shadow:0 1px 8px rgba(0,0,0,.2)}
 [data-wall=dark] :is(.hero h1,.set-in>h1){color:#fff;text-shadow:0 1px 10px rgba(0,0,0,.45)}
@@ -368,3 +368,62 @@ td.heat{background:linear-gradient(to left,color-mix(in srgb,var(--accent) calc(
 .ed.wrap textarea{white-space:pre-wrap;overflow-wrap:anywhere}
 .ed-s{display:flex;gap:18px;padding:5px 14px;font:11px/1.4 var(--mono);color:var(--text-3);border-top:1px solid var(--line)}
 .ed-ro{margin-left:auto;color:var(--warning)}
+
+/* ---------- phones ---------- */
+/* Last in the file so these win over the rules above. Narrow, or short (a phone on its side). */
+@media (max-width:640px),(max-height:500px){
+  .app{gap:8px;padding:8px}
+  .top{height:46px;gap:8px;padding:0 6px 0 8px}
+  .proc,.fm,.dash-grid,.chips4{gap:8px}
+  .toolbar{padding:8px;gap:6px}
+  /* One line per summary card, so the table below gets the height. */
+  .sumc{flex-direction:row;align-items:center;justify-content:space-between;padding:7px 10px}
+  .sumc b{font-size:var(--fs-md)}
+  .sumc .meter,.sumc>.faint{display:none}
+  .details{min-height:0;padding:8px}
+  .details:not(:has(.who)){display:none} /* the hint is about right-click and keys */
+  .status{padding:4px 10px;min-height:28px;white-space:nowrap;overflow:hidden}
+  .status .meter{display:none}
+  .tm-body>div{inset:6px 2px 2px 6px}
+}
+@media (max-width:640px){
+  .top-r{display:none}
+  .toolbar .search{flex:1 1 100%;order:1}
+  /* Processes: the buttons share one row, the count sits beside the filter. */
+  .proc .toolbar .search{flex:1 1 60%}
+  #p-count{order:2}
+  #p-pause span{display:none}
+  .toolbar .search .input,.toolbar .search #f-q{width:100%}
+  #p-tree,#p-pause{padding:0 9px}
+  .dash-h .seg{max-width:100%;overflow-x:auto}
+  .dash-h .seg button{padding:0 9px;white-space:nowrap}
+  .f-list .table :is(th,td):not(:first-child){padding-left:7px}
+  .f-list .table td.nm{max-width:40vw}
+  .table :is(th,td){padding-left:7px;padding-right:7px}
+  #p-tbl td.nm{max-width:38vw}
+  /* Session tabs scroll sideways; the buttons after them stay in reach. */
+  #t-tabs{display:flex!important;gap:4px;min-width:0;overflow-x:auto;overscroll-behavior:contain;scrollbar-width:none}
+  .tt{flex:none;max-width:160px}
+  .tm-tabs .btn{flex:none}
+  .opt{flex-wrap:wrap;gap:8px 12px;padding:10px 14px}
+  .opt>div:first-child{flex:1 1 180px}
+  .opt .seg{max-width:100%;overflow-x:auto}
+  .opt input[type=range]{flex:1;width:auto;min-width:120px}
+  .walls{grid-template-columns:repeat(auto-fill,minmax(88px,1fr));padding:4px 14px 14px}
+  .ed-h{flex-wrap:wrap}
+  .ed-n{max-width:70%}
+}
+@media (max-height:500px){
+  .chips4{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media (max-width:1000px){#f-panebtn{display:none}} /* the pane it opens is hidden at this width */
+@media (pointer:coarse){
+  .btn{height:36px}
+  .btn.icon{width:36px}
+  .seg button{height:32px}
+  .menu .mi{height:40px}
+  #views .table td{padding-top:9px;padding-bottom:9px}
+  .tt .x{width:28px;height:28px}
+  .dash-grid .card-h .fold{opacity:1} /* no hover to reveal it */
+  .input,select.input{height:36px;font-size:16px} /* iOS zooms the page into smaller inputs */
+}
