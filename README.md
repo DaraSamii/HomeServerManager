@@ -14,7 +14,7 @@ A web dashboard for a Linux home server.
 - **Files:** file manager for your home folder. Trash, rename, copy, move, upload, download. Previews for photos, PDFs and videos. Text editor.
 - **Processes:** live table with search, tree view, signals and nice.
 - **Terminal:** a shell as your user, in the browser (xterm.js 6.0.0, MIT, in `web/static/vendor`). Shift+Enter, or ↵ in the key row on a phone, adds a line break without running the command.
-- **Network:** read-only page that says in plain words what the server offers and who the ufw firewall lets in (anyone, home network, VPN devices), which WireGuard devices are connected, how the server is connected, and what each firewall rule does. Who can reach a port is worked out from the ufw rules, not tested by connecting. The page does not show firewalld or other VPN programs, or rules that Docker adds itself.
+- **Network:** read-only page that says in plain words what the server offers and who the ufw firewall lets in (anyone, home network, VPN devices), which WireGuard devices are connected, how the server is connected, and what each firewall rule does. Who can reach a port is worked out from the ufw rules, not tested by connecting. It also shows Docker ports that bypass ufw, what changed (ports, VPN devices), days left on the HTTPS certificate, internet outages, VPN traffic per device for 14 days, devices on the home network, and what ufw blocked in the last 24 hours. The page does not show firewalld or other VPN programs.
 - **Settings:** appearance and options, stored in your browser.
 - **Installable:** open the dashboard on your phone or computer and choose "Install app" or "Add to Home Screen" in the browser menu. It then opens in its own window, without the address bar. It still needs a connection to the server, and a browser may refuse to install it while the server uses a self-signed certificate.
 
@@ -88,6 +88,7 @@ The server makes its own certificate, so the browser shows a warning. Check the 
 | PAM config | `/etc/pam.d/homeservermanager` |
 | Log (rotated weekly, 8 kept) | `/var/log/homeservermanager/homeservermanager.log`, also `journalctl -u homeservermanager` |
 | Certificate | `/var/lib/homeservermanager/` |
+| Network history | `/var/lib/homeservermanager/network.json` |
 
 After you edit the settings file by hand, run `hsmctl restart`.
 
@@ -141,6 +142,11 @@ Taken with a demo home folder and demo processes.
 - A user's password gives a shell as that user, with sudo if the user has sudo. Use strong passwords.
 - The main process runs as root to check passwords (PAM) and start a helper per user. The helper runs with the user's UID and groups and serves their files and terminal.
 - For the Network page, the main process also runs `ufw status`, `ss`, `wg show`, `ip route` and `systemctl show` as root, without any input from the browser. It also reads `/proc/<pid>/cgroup` to find the service behind a port, and the `Address` lines of `/etc/wireguard/*/*.conf` to name VPN devices after their profile files. Every user who can sign in sees the result: firewall rules, ports, program, service and user names, VPN device names, and VPN peer addresses. WireGuard private and preshared keys are not sent.
+- To watch for changes, the main process also runs `ip neigh`, `journalctl` (kernel lines, for `UFW BLOCK`), `docker ps` and `iptables -S DOCKER-USER` as root. Every user who can sign in sees the devices on your home network (name, address, hardware address) and the addresses that ufw blocked.
+- The Network page contacts other machines, also when nobody has it open:
+  - Once a minute it opens a connection to `1.1.1.1:443`, or to `9.9.9.9:443` if that fails, and closes it without sending data. This shows if the internet works. Change the addresses with `-probe`, or turn the check off with `-probe ""`.
+  - Every 10 minutes it sends one byte to UDP port 9 of each address on the home network (networks of up to 256 addresses), so that quiet devices show up. It asks your router for their names. There is no switch for this.
+- `network.json` (readable by root only) keeps home devices for 90 days after they were last seen, VPN traffic per device for 14 days, and the newest 50 changes and 20 outages.
 - Only users on the list, with UID 1000 or higher, can sign in.
 - Sign-in limit: 20 failed tries per address per 15 minutes. There is no overall limit, so many devices together can try more passwords.
 - Behind a reverse proxy on the same machine (for example Caddy with a real certificate), listen on `127.0.0.1` and add `-proxy -hosts <public name>`. With `-proxy`, the server takes the client address from the proxy's `X-Forwarded-For`, so the sign-in limit counts each device. Without `-proxy`, all devices share the proxy's address and one device can lock out all users.

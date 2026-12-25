@@ -29,6 +29,8 @@ type Network struct {
 	VPNErr   string   `json:"vpnErr,omitempty"`
 	Gateways []Route  `json:"gateways"`
 	DNS      []string `json:"dns"`
+	Bypasses []Bypass `json:"bypasses"`
+	Watched
 }
 
 // Firewall is what `ufw status verbose` reports. State is "active", "inactive" or "unknown"; Err says why it is unknown.
@@ -146,6 +148,7 @@ func readNetwork() Network {
 	b, _ := os.ReadFile("/etc/resolv.conf")
 	out.DNS = parseDNS(string(b))
 	explain(&out)
+	out.Bypasses = readBypasses(out)
 	return out
 }
 

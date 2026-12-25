@@ -12,7 +12,7 @@ The main risk is security: the app gives a shell and file access over HTTP. Whoe
 - Network: local Wi-Fi/LAN only, self-signed TLS, no public port.
 - **Who can log in: Dara and Parsa only**, each with their own real Linux account (PAM). Each person sees only what their Linux account can see; the app must not let one read the other's folders (section 3).
 - **Feature scope: everything CasaOS offers** (section 1b has the feature map, built from CasaOS's own README and API files). Delivered in milestones; v0.1 is still M0-M5, storage and notifications follow in M7-M8.
-- **Apps tab dropped** (Dara, 2026-12-14: "not necessary"). No Docker app manager, no app store; milestone M6 is removed and the apps rows of section 1b are marked dropped. Navigation is Dashboard, Files, Terminal, Settings. (Network, a read-only tab, was added before Settings on 2026-12-25.)
+- **Apps tab dropped** (Dara, 2026-12-14: "not necessary"). No Docker app manager, no app store; milestone M6 is removed and the apps rows of section 1b are marked dropped. Navigation is Dashboard, Files, Terminal, Settings. (Network, a read-only tab, was added before Settings on 2026-12-25. The same day Dara approved seven additions: Docker ports that bypass ufw, what changed, certificate expiry, internet health, VPN use per device, devices at home, blocked attempts. Changing firewall rules or VPN devices from the page is left out; alerts belong to M8.)
 - Dashboard: the plain-text status block is replaced by separate visual cards (System, Temperature, Battery, Network, Storage, Processes and services); no min/max/avg text; temperature is a compact tile.
 - **Processes tab added** (Dara, 2026-12-14: "make tab of processes with most of the vital options of KDE System Monitor"). Fifth tab, built first as live code (branch `feat/processes-tab`). KDE System Monitor's features are listed from memory and not checked against the program.
 - Files (Dolphin-style): Open Terminal Here, show-hidden toggle, Create New menu, search, view modes, sort, details panel, right-click menus for background and items.
@@ -203,7 +203,7 @@ Dashboard
 - `WS  /api/ws/metrics` (server pushes a snapshot every 2 s; client can send `{"subscribe":[...]}` to cut payload on phones)
 - `GET /api/services` (systemd unit list)
 - `GET /api/processes` -> `{summary, procs, uid}` (built; the server sorts nothing, the UI sorts and filters)
-- `GET /api/network` -> `{now, firewall, ports, links, vpn, gateways, dns}` (built; each port has `reach`, who the firewall lets in; each VPN peer has `name`, from its profile file; read-only, answered by the root front process, not the worker)
+- `GET /api/network` -> `{now, firewall, ports, links, vpn, gateways, dns, bypasses, certs, internet, use, devices, blocked, blockedErr, changes}` (built; the fields from `certs` on come from the watcher in `internal/metrics/watch.go`, which samples every minute and keeps its history in `network.json` in the state folder; each port has `reach`, who the firewall lets in; each VPN peer has `name`, from its profile file; read-only, answered by the root front process, not the worker)
 - `POST /api/processes/{pid}/signal` {signal: TERM|KILL|STOP|CONT|HUP|INT} and `POST /api/processes/{pid}/nice` {nice: -20..19} (built; refuse pid <= 1, the server itself and other users' processes)
 
 Files (run by the signed-in user's worker; `root` is `home` or a shared-folder id, `path` is relative to it)

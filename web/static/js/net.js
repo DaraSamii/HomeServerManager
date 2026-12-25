@@ -37,6 +37,8 @@ const dot = (color, text) => `<i class="dot" style="background:var(--${color})">
 const group = (attrs, ic, color, title, body) => `<div class="ngrp" style="--c:var(--${color || 'text-2'})"><button class="ngrp-h" ${attrs}>${icon(ic)}${esc(title)}</button>${body}</div>`;
 const fold = (id, title, body) => `<details id="${id}"><summary data-k="${id}">${esc(title)}</summary><div class="ncols">${body}</div></details>`;
 const active = (p, now) => p.handshake > 0 && now - p.handshake < ACTIVE;
+const stamp = t => new Date(t * 1000).toLocaleString([], {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
+const span = s => s < 60 ? 'under a minute' : dur(s);
 const uniq = a => [...new Set(a)];
 
 // what says which service holds a port. A signed-in user can give a program any name, so theirs get no known name.
@@ -95,13 +97,27 @@ export function sentences(rules, svcs) {
   return [...out.values()];
 }
 
+// changeText puts one change into words. name looks up what the page calls a device now.
+export function changeText({kind, key, name, on}, lookup = () => '') {
+  const port = key.replace(/^(\w+) (\d+)$/, (_, proto, nr) => `Port ${nr}${proto === 'udp' ? ' (UDP)' : ''}`), what = lookup(key) || name || key;
+  return {
+    port: [`${port} ${on ? 'opened' : 'closed'}`, 'public'],
+    vpn: [`VPN device ${what} ${on ? 'added' : 'removed'}`, 'link'],
+    rule: [`Firewall rule ${on ? 'added' : 'removed'}`, 'lock'],
+    firewall: [`Firewall turned ${on ? 'on' : 'off'}`, on ? 'lock' : 'warn'],
+    device: [`New at home: ${what}`, 'home'],
+  }[kind] ?? [`${kind} ${key}`, 'info'];
+}
+
 export function init(el) {
   el.innerHTML = `<div class="dash scroll netp">
-    <div class="chips4" id="n-sum"></div>
+    <div class="chips4 chips6" id="n-sum"></div>
     <div class="faint" id="n-stale" role="status" hidden></div>
     <div class="dash-grid">
       ${card('w12', 'public', 'Who can reach what', 'n-ports')}
       ${card('w6', 'link', 'VPN devices', 'n-vpn')}${card('w6', 'lan', 'Connections', 'n-links')}
+      ${card('w6', 'home', 'Devices at home', 'n-home')}${card('w6', 'clock', 'What changed', 'n-chg')}
+      ${card('w12', 'chart', 'VPN use, last 14 days', 'n-use')}
       ${card('w12', 'lock', 'Firewall rules', 'n-fw')}
     </div></div>`;
   document.body.insertAdjacentHTML('beforeend', '<div class="tip ntip" id="n-tip" role="tooltip" hidden></div>');
@@ -187,11 +203,19 @@ function render() {
   const vpnIP = p => p.allowed.replace(/\/(32|128)\b/g, ''), peerName = p => p.name || vpnIP(p);
   const gw = gateways[0], gwLink = gw && links.find(l => l.name === gw.dev);
   const def = /^(deny|reject) \(incoming/.test(fw.defaults) ? 'Blocks incoming traffic unless a rule allows it.' : fw.defaults ? 'Lets incoming traffic in unless a rule blocks it.' : '';
+  const {certs, internet: net, use, devices, blocked, blockedErr, changes, bypasses} = data;
+  const cert = certs.filter(c => !c.err).sort((a, b) => a.until - b.until)[0], days = cert && Math.floor((cert.until - now) / 86400);
+  const tries = blocked.reduce((n, b) => n + b.count, 0), down = net.state === 'offline';
   tips = new Map();
   put('#n-sum', chip('lock', 'Firewall', state, kind, fw.state === 'active' ? def : fw.err || 'Nothing is blocked: ufw is turned off.')
     + chip('public', 'Open to anyone', data.portsErr || !known ? '–' : open.length || 'None', open.length ? 'warning' : '', data.portsErr || (known ? open.join(', ') || 'Every service is limited to some devices.' : 'The firewall state is unknown.'))
-    + chip('net', 'Internet', gw ? (gwLink ? netName(gwLink) : gw.dev) : 'None', gw ? '' : 'critical', gw ? '' : 'This server has no IPv4 way out.', [['Router', gw?.gateway], ['Name lookup', dns.join(', ')]])
-    + chip('link', 'VPN devices', data.vpnErr ? '–' : `${on.length} of ${peers.length}`, '', data.vpnErr || (on.length ? `Connected: ${on.map(peerName).join(', ')}` : 'None connected now')));
+    + chip('net', 'Internet', !gw ? 'None' : down ? 'Offline' : net.state ? 'Online' : gwLink ? netName(gwLink) : gw.dev, !gw || down ? 'critical' : '',
+      !gw ? 'This server has no IPv4 way out.' : net.state ? 'Checked once a minute.' : 'Not checked.',
+      [['Over', gwLink && netName(gwLink)], ['Delay', net.ms && `${net.ms} ms`], ['Router', gw?.gateway], ['Name lookup', dns.join(', ')], ...net.outages.slice(0, 5).map((o, i) => [i ? ' ' : 'Outages', `${stamp(o.from)}, ${o.to ? span(o.to - o.from) : 'still down'}`])])
+    + chip('link', 'VPN devices', data.vpnErr ? '–' : `${on.length} of ${peers.length}`, '', data.vpnErr || (on.length ? `Connected: ${on.map(peerName).join(', ')}` : 'None connected now'))
+    + chip('shield', 'Certificate', cert ? (days < 0 ? 'Expired' : `${days} day${days === 1 ? '' : 's'}`) : '–', days < 7 ? 'critical' : days < 21 ? 'warning' : '',
+      certs.length ? 'Until the HTTPS certificate runs out. After that, browsers show a warning.' : 'No HTTPS certificate to check here.', certs.map(c => [c.name, c.err || stamp(c.until)]))
+    + chip('x', 'Blocked, 24 h', blockedErr ? '–' : (tries >= 5000 ? '5000+' : tries) || 'None', '', blockedErr || 'Tries that the firewall turned away and wrote to its log. It does not log every one.', [['Addresses', blocked.length && String(blocked.length)]]));
 
   const aud = s => !known ? 'Unknown' : s.reach.map(who).join(' + ') || 'Blocked by firewall';
   const svc = s => {
@@ -202,9 +226,12 @@ function render() {
   const about = s => !known ? 'The firewall state is unknown, so this page cannot say who gets in.' : !s.reach.length ? 'These programs wait for connections, but the firewall lets nobody in.'
     : s.reach.includes('anyone') ? 'Every device that can reach this server. People on the internet are included only if the router passes the port on, which this page cannot see.'
     : 'The firewall lets these devices in. The program may still ask for a password.';
-  put('#n-ports', data.portsErr ? none(data.portsErr) : (out.length ? `<div class="ncols">${[...Map.groupBy(out, aud)].map(([title, l]) =>
+  const past = bypasses.length ? group(note('bypass', 'Docker goes around the firewall', 'Docker opens the ports of its containers itself, before ufw looks at the traffic. The firewall rules do not protect these.'), 'warn', 'critical', 'Open despite the firewall',
+    `<div class="ncols">${bypasses.map(b => row(note(`bypass ${b.container} ${b.proto} ${b.port} ${b.addr}`, b.container, b.filtered ? 'Docker has rules of its own here (DOCKER-USER), which may block it. This page cannot tell.' : 'Every device that can reach this server can use it. To limit it, publish the port on 127.0.0.1 only.',
+      [['Port', `${b.port} (${b.proto.toUpperCase()})`], ['Only on', b.addr], ['ufw allows', b.reach.map(who).join(' + ') || 'Nobody']]), 'archive', 'critical', b.container, `${b.filtered ? 'maybe ' : ''}${esc(b.port)}`)).join('')}</div>`) : '';
+  put('#n-ports', past + (data.portsErr ? none(data.portsErr) : (out.length ? `<div class="ncols">${[...Map.groupBy(out, aud)].map(([title, l]) =>
     group(note('aud ' + title, title, about(l[0])), !known ? 'warn' : l[0].reach.length ? WHO[l[0].reach[0]]?.[2] ?? 'user' : 'lock', !known ? 'warning' : l[0].reach.length ? WHO[l[0].reach[0]]?.[1] ?? 's3' : '', title, l.map(svc).join(''))).join('')}</div>` : none('No service is offered to other devices'))
-    + (rest.length ? fold('n-local', `${rest.length} more, internal or in the background`, rest.map(svc).join('')) : ''));
+    + (rest.length ? fold('n-local', `${rest.length} more, internal or in the background`, rest.map(svc).join('')) : '')));
 
   put('#n-vpn', data.vpnErr ? none(data.vpnErr) : !vpn.length ? none('No WireGuard VPN on this server') : !peers.length ? none('No device is set up') : `<div class="nlist">${peers.map(p => {
     const up = active(p, now), ago = p.handshake ? dur(Math.max(0, now - p.handshake)) + ' ago' : '';
@@ -212,6 +239,26 @@ function render() {
       [['VPN address', vpnIP(p)], [up ? 'Connects from' : 'Last address', p.endpoint], ['Downloaded', p.handshake && bytes(p.tx)], ['Uploaded', p.handshake && bytes(p.rx)]]),
     'user', up ? 's7' : '', peerName(p), up ? dot('good', 'Connected') : dot('text-3', ago || 'Never'), up ? '' : 'off');
   }).join('')}</div>`);
+
+  const today = new Date(now * 1000), day = i => new Date(today.getFullYear(), today.getMonth(), today.getDate() - 13 + i).toLocaleDateString([], {day: 'numeric', month: 'short'});
+  const sum = p => (use[p.key] || []).reduce((a, b) => a + b, 0), users = peers.filter(sum).sort((a, b) => sum(b) - sum(a)), top = Math.max(1, ...users.flatMap(p => use[p.key]));
+  put('#n-use', data.vpnErr ? none(data.vpnErr) : users.length ? `<div class="nlist">${users.map(p =>
+    `<button class="nrow nuse" ${note('use ' + p.key, peerName(p), 'Downloaded and uploaded through the VPN.', use[p.key].map((b, i) => [day(i), b && bytes(b)]).reverse())}><span class="ell">${esc(peerName(p))}</span><span class="nbars" aria-hidden="true">${use[p.key].map(b => `<i style="height:${b ? Math.max(4, b / top * 100).toFixed(1) : 0}%"></i>`).join('')}</span><span class="nst tnum">${bytes(sum(p))}</span></button>`).join('')}
+    <div class="nrow nuse naxis"><span></span><span><span>${day(0)}</span><span>Today</span></span><span></span></div></div>` : none('No VPN traffic seen yet'));
+
+  const devName = d => d.router ? 'Router' : d.name || d.ip, here = d => now - d.last < 900, fresh = d => now - d.first < 7 * 86400;
+  const devs = [...devices].sort((a, b) => here(b) - here(a) || fresh(b) - fresh(a) || devName(a).localeCompare(devName(b), undefined, {numeric: true}));
+  const dev = d => row(note('dev ' + d.mac, devName(d), here(d) ? 'On the home network now.' : `Last seen ${dur(now - d.last)} ago.`, [['Address', d.ip], ['Name', d.router && d.name], ['Hardware', d.mac], ['First seen', d.first && stamp(d.first)],
+    ['Note', /^.[26ae]/i.test(d.mac) && 'Uses a made-up hardware address, as phones do. It can come back as a new device.']]),
+  d.router ? 'net' : 'lan', here(d) ? 's1' : '', devName(d), (fresh(d) ? '<span class="badge">New</span>' : '') + (here(d) ? dot('good', 'Here') : dot('text-3', dur(now - d.last) + ' ago')), here(d) ? '' : 'off');
+  const seen = devs.filter(d => here(d) || fresh(d)), away = devs.filter(d => !seen.includes(d));
+  $('#n-home-m').textContent = devs.length ? `${devs.filter(here).length} here` : '';
+  put('#n-home', devs.length ? `<div class="nlist nmax">${seen.map(dev).join('')}</div>` + (away.length ? fold('n-away', `${away.length} seen before`, away.map(dev).join('')) : '') : none('No device seen yet'));
+
+  const lookup = k => { const p = peers.find(p => p.key === k), d = devices.find(d => d.mac === k); return p ? peerName(p) : d ? devName(d) : ''; };
+  put('#n-chg', changes.length ? `<div class="nlist nmax">${changes.map((c, i) => { const [text, ic] = changeText(c, lookup);
+    return row(note(`chg ${c.t} ${c.kind} ${c.key} ${c.on}`, text, '', [['When', stamp(c.t)], ['Program', c.kind === 'port' && c.name], ['ufw rule', c.kind === 'rule' && c.key], ['Comment', c.kind === 'rule' && c.name], ['Hardware', c.kind === 'device' && c.key]]),
+      ic, c.kind === 'firewall' && !c.on ? 'critical' : 's1', text, now - c.t < 60 ? 'just now' : `${dur(now - c.t)} ago`); }).join('')}</div>` : none('Nothing changed since this page began to watch'));
 
   const inner = links.filter(l => l.virtual && !vpn.some(t => t.name === l.name) && !gateways.some(g => g.dev === l.name));
   put('#n-links', `<div class="nlist">${links.filter(l => !inner.includes(l)).map(linkItem).join('')}</div>`
@@ -224,6 +271,9 @@ function render() {
     r.ok ? 'check' : 'x', r.ok ? 'good' : 'critical', r.target, r.ok ? esc(r.note) : 'blocked', r.note === 'not in use' ? 'off' : '');
   put('#n-fw', (fw.err ? none(fw.err) : '') + (rules.length ? `<div class="ncols">${[...Map.groupBy(rules, r => r.who)].map(([w, l]) =>
     group(note('from ' + w, w ? who(w) : 'Other rules', w ? 'What the rules say about connections from here.' : 'Rules this page does not put into words.'), WHO[w]?.[2] ?? (w ? 'user' : 'set'), WHO[w]?.[1] ?? (w ? 's3' : ''), w ? who(w) : 'Other rules', l.map(rule).join(''))).join('')}</div>`
-    : fw.state === 'active' ? none('No rules: only the default applies') : fw.state === 'inactive' ? none('The firewall is off, so it blocks nothing') : ''));
+    : fw.state === 'active' ? none('No rules: only the default applies') : fw.state === 'inactive' ? none('The firewall is off, so it blocks nothing') : '')
+    + (blocked.length ? fold('n-blocked', `${tries >= 5000 ? 'The last ' : ''}${tries} blocked ${tries === 1 ? 'try' : 'tries'} from ${blocked.length} address${blocked.length === 1 ? '' : 'es'} in 24 hours`, blocked.slice(0, 30).map(b =>
+      row(note('blk ' + b.from, devices.find(d => d.ip === b.from)?.name || b.from, '', [['From', WHO[b.who] && b.who !== 'anyone' ? who(b.who) : 'Another network'], ['Address', b.from], ['Tried', b.ports.join(', ')], ['Last try', stamp(b.last)]]),
+        WHO[b.who]?.[2] ?? 'public', WHO[b.who]?.[1], devices.find(d => d.ip === b.from)?.name || b.from, `${b.count}×`)).join('')) : ''));
   if (last) tip($(`.netp [data-k="${CSS.escape(last)}"]`));
 }

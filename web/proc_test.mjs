@@ -48,7 +48,7 @@ test('netName: plain names for network interfaces', () => {
   assert.deepEqual(['docker0', 'br-0123456789ab', 'veth1', 'wg0', 'br-lan'].map(v), ['Docker network', 'Docker network', 'Container', 'VPN', 'Virtual network']);
 });
 
-const {services, sentences} = await import('./static/js/net.js');
+const {services, sentences, changeText} = await import('./static/js/net.js');
 
 test('network page: ports become services with an audience, rules become sentences', () => {
   const port = (proto, port, program, scope, reach, more) => ({proto, port, program, scope, reach, addrs: ['*'], unit: '', about: '', user: '', container: false, ...more});
@@ -72,4 +72,10 @@ test('network page: ports become services with an audience, rules become sentenc
     rule('25/tcp', 'DENY', 'OUT', 'Anywhere', '')], svcs).map(s => [s.text, s.raw.length]), [
     ['Home network can use Shared folders (Samba)', 1], ['Anyone can use VPN (WireGuard)', 2], ['203.0.113.7 cannot use port 6000 to 6007', 1],
     ['VPN devices can go through this server to other networks', 1], ['203.0.113.9 cannot use any port', 1], ['25/tcp DENY OUT Anywhere', 0]]);
+});
+
+test('network page: changes read as sentences', () => {
+  const t = (kind, key, name, on, look) => changeText({kind, key, name, on}, look)[0];
+  assert.deepEqual([t('port', 'tcp 8080', 'web', true), t('port', 'udp 53', '', false), t('vpn', 'AAAA', 'demo', false), t('device', '02:00', '192.0.2.7', true, () => 'phone'), t('firewall', 'on', '', false)],
+    ['Port 8080 opened', 'Port 53 (UDP) closed', 'VPN device demo removed', 'New at home: phone', 'Firewall turned off']);
 });
