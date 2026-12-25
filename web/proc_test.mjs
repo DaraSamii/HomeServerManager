@@ -72,6 +72,9 @@ test('network page: ports become services with an audience, rules become sentenc
     rule('25/tcp', 'DENY', 'OUT', 'Anywhere', '')], svcs).map(s => [s.text, s.raw.length]), [
     ['Home network can use Shared folders (Samba)', 1], ['Anyone can use VPN (WireGuard)', 2], ['203.0.113.7 cannot use port 6000 to 6007', 1],
     ['VPN devices can go through this server to other networks', 1], ['203.0.113.9 cannot use any port', 1], ['25/tcp DENY OUT Anywhere', 0]]);
+  // the hover cards link a rule to the services it is about
+  const [samba, all, out] = sentences([rule('137,138/udp', 'ALLOW', 'IN', '192.0.2.0/24', 'home', '137,138', 'udp'), rule('Anywhere', 'DENY', 'IN', '203.0.113.9', '203.0.113.9'), rule('25/tcp', 'DENY', 'OUT', 'Anywhere', '')], svcs);
+  assert.deepEqual([samba.hits.map(s => s.name), samba.spec, all.hits.length, all.spec, out.hits], [['Shared folders (Samba)'], 'port 137, 138 (UDP)', svcs.length, '', []]);
 });
 
 test('network page: changes read as sentences', () => {

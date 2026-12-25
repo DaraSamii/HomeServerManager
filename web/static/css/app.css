@@ -393,8 +393,10 @@ td.heat{background:linear-gradient(to left,color-mix(in srgb,var(--accent) calc(
 .nrow.nuse{grid-template-columns:minmax(0,1fr) minmax(0,3fr) 72px}
 @media (max-width:640px){.nrow.nuse{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) 64px}}
 .nuse .nst{justify-content:flex-end}
-.nbars{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:2px;height:30px;align-items:end;justify-items:center;border-bottom:1px solid var(--line)}
-.nbars i{width:100%;max-width:24px;background:var(--s7);border-radius:4px 4px 0 0}
+.nbars{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:2px;height:52px;border-bottom:1px solid var(--line)}
+.nbars i{display:flex;align-items:end;justify-content:center;border-radius:4px 4px 0 0} /* the whole column answers to the mouse, not only the bar */
+.nbars i[aria-describedby]{background:var(--fill-2)}
+.nbars b{width:100%;max-width:24px;background:var(--s7);border-radius:4px 4px 0 0}
 .nrow.naxis{min-height:0;padding-block:0;color:var(--text-2);font-size:var(--fs-xs)}.netp .nrow.naxis:hover{background:none}
 .naxis>span{display:flex;justify-content:space-between}
 .nlist,.ngrp{display:flex;flex-direction:column;min-width:0}
@@ -407,12 +409,39 @@ td.heat{background:linear-gradient(to left,color-mix(in srgb,var(--accent) calc(
 .nic .ic{width:15px;height:15px}
 .nrow .nst{display:flex;white-space:nowrap;align-items:center;gap:6px;color:var(--text-2);font-size:var(--fs-xs)}
 .nrow.off .ell{color:var(--text-2)}
+.sumc>.faint{color:var(--text-2)}
+/* The main facts of a row: a second line, or lined-up columns if the card is wide enough. Phones leave them to the hover card. */
+.netp .card-b{container-type:inline-size}
+.nrow{row-gap:0}
+.nrow>:is(.nic,.nst,.nbars){grid-row:1/span 2}
+.nrow>.nst{grid-column:-2}
+.nrow>.nic+.ell{grid-column:2}
+.nmore{grid-column:2;grid-row:2;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-2);font-size:var(--fs-xs)}
+.nuse>.ell{align-self:end}.nuse .nmore{grid-column:1;align-self:start}.nuse .nbars{grid-column:2}
+.nmore>.ell{display:inline}.nmore>.e{display:none}
+.nmore>:not(.e)~:not(.e)::before{content:' · '}
+.nrow:not(:has(.nmore>:not(.e)))>.ell{grid-row:1/span 2}
+.nhead{display:none}
+@media (max-width:640px){
+  .nmore{display:none}
+  .nrow>.ell{grid-row:1/span 2;align-self:center}
+}
+@media (min-width:641px){@container (min-width:540px){
+  .ntab .nrow{grid-template-columns:26px minmax(0,1.3fr) repeat(var(--n),minmax(0,1fr)) 104px}
+  #n-home .ntab .nrow{grid-template-columns:26px minmax(0,1.2fr) minmax(0,.9fr) minmax(0,1.3fr) minmax(0,.95fr) 104px} /* a hardware address is long */
+  .ntab .nrow>*{grid-row:1!important}
+  .ntab .nmore{display:contents}
+  .ntab .nmore>.ell{display:block;color:var(--text-2);font-size:var(--fs-xs)}
+  .ntab .nmore>.ell::before{content:none}.ntab .nmore>.e::before{content:'–';color:var(--text-3)}
+  .ntab .nhead{display:grid;min-height:0;padding-block:0;color:var(--text-2);font-size:var(--fs-xs)}
+  .netp .nhead:hover{background:none}
+}}
 .netp summary{cursor:pointer;color:var(--text-2);padding:4px 8px;font-size:var(--fs-xs)}
 .netp details .ncols{gap:0 14px;margin-top:6px}
-.ntip{width:max-content;max-width:min(340px,calc(100vw - 16px));background:var(--solid);line-height:1.45;overflow-wrap:anywhere}
+.ntip{width:max-content;max-width:min(420px,calc(100vw - 16px));background:var(--solid);line-height:1.45;overflow-wrap:anywhere}
 .ntip[hidden]{display:none}
 .ntip p{margin:3px 0 0;color:var(--text-2)}
-.ntip .fact{display:grid;grid-template-columns:86px minmax(0,1fr);gap:8px;margin-top:4px}
+.ntip .fact{display:grid;grid-template-columns:110px minmax(0,1fr);gap:8px;margin-top:4px}
 .ntip .fact span:first-child{color:var(--text-2)}
 
 /* ---------- phones ---------- */
@@ -426,6 +455,7 @@ td.heat{background:linear-gradient(to left,color-mix(in srgb,var(--accent) calc(
   .sumc{flex-direction:row;align-items:center;justify-content:space-between;padding:7px 10px}
   .sumc b{font-size:var(--fs-md)}
   .sumc .meter,.sumc>.faint{display:none}
+  .nbars{height:30px}
   .details{min-height:0;padding:8px}
   .details:not(:has(.who)){display:none} /* the hint is about right-click and keys */
   .status{padding:4px 10px;min-height:28px;white-space:nowrap;overflow:hidden}
