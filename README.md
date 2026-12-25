@@ -15,6 +15,7 @@ A web dashboard for a Linux home server.
 - **Processes:** live table with search, tree view, signals and nice.
 - **Terminal:** a shell as your user, in the browser (xterm.js 6.0.0, MIT, in `web/static/vendor`).
 - **Settings:** appearance and options, stored in your browser.
+- **Installable:** open the dashboard on your phone or computer and choose "Install app" or "Add to Home Screen" in the browser menu. It then opens in its own window, without the address bar. It still needs a connection to the server, and a browser may refuse to install it while the server uses a self-signed certificate.
 
 ## Install
 

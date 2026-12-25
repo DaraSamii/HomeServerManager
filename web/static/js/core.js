@@ -226,6 +226,7 @@ export const isDark = () => S.theme === 'dark' || (S.theme === 'auto' && darkQ.m
 export function apply() {
   const h = document.documentElement, st = h.style;
   h.dataset.theme = isDark() ? 'dark' : 'light';
+  $('meta[name=theme-color]').content = getComputedStyle(h).getPropertyValue('--solid').trim(); // the phone's status bar
   // Text drawn straight on the wallpaper follows the wallpaper's tone, not the theme.
   h.dataset.wall = S.wall === 'paper' ? 'light' : 'dark';
   st.setProperty('--accent', S.accent);
