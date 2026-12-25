@@ -160,6 +160,7 @@
 .legend.col{font-size:var(--fs-sm)}
 .card-b>.legend b{font-size:var(--fs-md)}
 .li-m .row2 .tnum{font-size:var(--fs-md);font-weight:600}
+#b-ifaces .tnum{white-space:nowrap;flex:none}
 .tv{font-weight:650;display:inline-flex;align-items:center;gap:3px}
 .tv .ic,.sg-h b .ic{width:13px;height:13px}
 .warning>.ic{color:var(--warning)}.critical>.ic{color:var(--critical)}

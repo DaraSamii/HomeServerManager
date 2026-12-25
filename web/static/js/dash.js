@@ -15,9 +15,12 @@ const CARDS = [
   ['sensors', 'Sensors', 'temp', 'w8'],
   ['ioHist', 'Disk activity', 'disk', 'w4'],
   ['storage', 'Storage', 'disk', 'w8'],
-  ['ifaces', 'Network interfaces', 'net', 'w4'],
+  ['ifaces', 'Network connections', 'net', 'w4'],
   ['top', 'Top processes', 'proc', 'w12'],
 ];
+// Plain names for network interfaces; the kernel name stays visible under them.
+const NETS = [[/^(docker\d|br-[0-9a-f]{12}$)/, 'Docker network'], [/^veth/, 'Container'], [/^(wg|tun|tailscale|ppp|zt)/, 'VPN'], [/^virbr/, 'Virtual machines']];
+export const netName = x => x.wifi ? 'Wi-Fi' : !x.virtual ? (/^ww/.test(x.name) ? 'Mobile data' : 'LAN') : NETS.find(([re]) => re.test(x.name))?.[1] ?? 'Virtual network';
 const RANGES = [[300, '5 min'], [900, '15 min'], [3600, '1 hour']];
 const st = Object.assign({folded: [], hidden: []}, JSON.parse(localStorage.getItem('hsm.dash') || '{}'));
 const save = () => localStorage.setItem('hsm.dash', JSON.stringify(st));
@@ -214,9 +217,9 @@ function render() {
   // Network
   const nets = n.net.filter(x => !(S.hideVirtual && x.virtual));
   setMeta('ifaces', `${nets.length} shown`);
-  body('ifaces').innerHTML = `<div class="list">${nets.map(x => `<div class="li"><div class="li-ic">${icon(x.virtual ? 'link' : 'net')}</div><div class="li-m">
-    <div class="row2"><b class="ell">${esc(x.name)}</b><span class="tnum">↓ ${rate(x.in)} · ↑ ${rate(x.out)}</span></div>
-    <div class="row2 faint"><span>Total</span><span class="tnum">↓ ${bytes(x.inTotal)} · ↑ ${bytes(x.outTotal)}</span></div></div></div>`).join('') || '<div class="empty sm">No interfaces</div>'}</div>`;
+  body('ifaces').innerHTML = `<div class="list">${nets.map(x => `<div class="li"><div class="li-ic">${icon(x.virtual ? 'link' : x.wifi ? 'net' : 'lan')}</div><div class="li-m">
+    <div class="row2"><b class="ell">${netName(x)}</b><span class="tnum">↓ ${rate(x.in)} · ↑ ${rate(x.out)}</span></div>
+    <div class="row2 faint"><span class="ell" title="${esc(x.name)}">${esc(x.name)}</span><span class="tnum">total ↓ ${bytes(x.inTotal)} · ↑ ${bytes(x.outTotal)}</span></div></div></div>`).join('') || '<div class="empty sm">No connections</div>'}</div>`;
 
   // Sensors: grouped by device; CPU cores as a heat grid, the rest as rows with a bar. Colour runs good -> warning -> critical.
   setMeta('sensors', n.temps.length ? n.temps.length + ' sensors' : '');

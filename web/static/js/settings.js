@@ -22,7 +22,7 @@ const GROUPS = [
     ['dashRefresh', 'Refresh every', '', {seg: [[1, '1 s'], [2, '2 s'], [5, '5 s'], [10, '10 s']]}],
     ['dashRange', 'Default history', 'Time span the charts open with.', {seg: [[300, '5 min'], [900, '15 min'], [3600, '1 h']]}],
     ['tempUnit', 'Temperature unit', '', {seg: [['C', '°C'], ['F', '°F']]}],
-    ['hideVirtual', 'Hide virtual network interfaces', 'Leaves interfaces with no network card behind them (loopback, Docker, VPN) out of the network list.', 'switch'],
+    ['hideVirtual', 'Hide virtual networks', 'Shows only real connections (Wi-Fi, LAN); leaves out Docker, VPN and other virtual ones.', 'switch'],
   ]],
   ['Files', 'files', [
     ['filesView', 'View', '', {seg: [['list', 'List'], ['grid', 'Icons']]}],

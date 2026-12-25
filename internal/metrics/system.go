@@ -74,6 +74,7 @@ type IO struct {
 	InTotal  uint64  `json:"inTotal"`
 	OutTotal uint64  `json:"outTotal"`
 	Virtual  bool    `json:"virtual,omitempty"` // network only: no backing device in /sys
+	WiFi     bool    `json:"wifi,omitempty"`    // network only: a wireless card
 }
 
 type Temp struct {
@@ -401,6 +402,9 @@ func (c *Collector) net(dt float64) []IO {
 		io := IO{Name: name, InTotal: rx, OutTotal: tx}
 		if _, err := os.Stat(filepath.Join(c.sys, "class/net", name, "device")); err != nil {
 			io.Virtual = true
+		}
+		if _, err := os.Stat(filepath.Join(c.sys, "class/net", name, "phy80211")); err == nil {
+			io.WiFi = true
 		}
 		io.In, io.Out = c.rates("n:"+name, rx, tx, dt)
 		out = append(out, io)
