@@ -39,6 +39,8 @@ type Front struct {
 	Check func(user, password, ip string) error
 	// Backend returns the handler for user's API calls: a proxy to a worker that runs as that user.
 	Backend func(user string) (http.Handler, error)
+	// Network reads the firewall, ports, links and VPN. The front answers it itself because ufw and wg need root.
+	Network func() metrics.Network
 }
 
 // New builds the front: access log, LAN and host guards, security headers, sign-in, the static UI, and every other
@@ -47,6 +49,13 @@ func New(f Front) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 	loginRoutes(mux, f)
+	if f.Network != nil {
+		mux.HandleFunc("GET /api/network", func(w http.ResponseWriter, r *http.Request) {
+			if _, ok := signedIn(w, r, f); ok {
+				writeJSON(w, 200, f.Network())
+			}
+		})
+	}
 	mux.Handle("/api/", forward(f))
 	mux.Handle("/", http.FileServerFS(f.UI))
 	return logRequests(auth.LocalOnly(auth.KnownHost(f.Hosts, secure(mux))))

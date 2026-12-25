@@ -258,7 +258,7 @@ function keyFilter(e) {
   if (e.key === 'Enter' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.isComposing) { e.preventDefault(); lineBreak(); return false; }
   if (e.ctrlKey && e.shiftKey && e.code === 'KeyC') { e.preventDefault(); copy(); return false; }
   if (e.ctrlKey && e.shiftKey && e.code === 'KeyV') return false; // the browser's own paste event reaches xterm
-  return !(e.altKey && !e.shiftKey && /^Digit[1-5]$/.test(e.code)); // Alt+1..5 switch app tabs
+  return !(e.altKey && !e.shiftKey && /^Digit[1-6]$/.test(e.code)); // Alt+1..6 switch app tabs
 }
 
 export function keys(e) {

@@ -14,15 +14,10 @@ import (
 // no data, and the page shows the sign-in form when an API call answers 401.
 func forward(f Front) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		user, ok := "", false
-		if c, err := r.Cookie(f.Cookie); err == nil {
-			user, ok = f.Sessions.User(c.Value)
-		}
+		user, ok := signedIn(w, r, f)
 		if !ok {
-			writeJSON(w, 401, map[string]string{"error": "sign in first"})
 			return
 		}
-		setUser(r, user)
 		h, err := f.Backend(user)
 		if err != nil {
 			log.Printf("worker for %s: %v", user, err)
@@ -32,6 +27,18 @@ func forward(f Front) http.Handler {
 		r.Header.Del("Cookie") // the worker has no use for the session ID
 		h.ServeHTTP(w, r)
 	})
+}
+
+// signedIn returns the session's user, or answers 401.
+func signedIn(w http.ResponseWriter, r *http.Request, f Front) (string, bool) {
+	if c, err := r.Cookie(f.Cookie); err == nil {
+		if user, ok := f.Sessions.User(c.Value); ok {
+			setUser(r, user)
+			return user, true
+		}
+	}
+	writeJSON(w, 401, map[string]string{"error": "sign in first"})
+	return "", false
 }
 
 func loginRoutes(mux *http.ServeMux, f Front) {
@@ -107,8 +114,8 @@ func (r *recorder) Write(b []byte) (int, error) {
 
 func (r *recorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
 
-// logRequests writes one line per request: status, method, URL, user, client address and time taken. The dashboard
-// and process polls (every 2 s per open tab) are left out when they succeed.
+// logRequests writes one line per request: status, method, URL, user, client address and time taken. The dashboard,
+// process and network polls are left out when they succeed.
 func logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start, user, rec := time.Now(), new(string), &recorder{ResponseWriter: w}
@@ -117,7 +124,7 @@ func logRequests(next http.Handler) http.Handler {
 			if code == 0 {
 				code = 200
 			}
-			if code < 400 && r.Method == http.MethodGet && (r.URL.Path == "/api/dashboard" || r.URL.Path == "/api/processes") {
+			if code < 400 && r.Method == http.MethodGet && (r.URL.Path == "/api/dashboard" || r.URL.Path == "/api/processes" || r.URL.Path == "/api/network") {
 				return
 			}
 			if *user == "" {

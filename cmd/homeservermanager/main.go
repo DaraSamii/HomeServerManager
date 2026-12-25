@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/DaraSamii/HomeServerManager/internal/auth"
+	"github.com/DaraSamii/HomeServerManager/internal/metrics"
 	"github.com/DaraSamii/HomeServerManager/internal/pam"
 	"github.com/DaraSamii/HomeServerManager/internal/server"
 	"github.com/DaraSamii/HomeServerManager/web"
@@ -139,7 +140,7 @@ func serve(addr, service, state string, root, proxy bool, hosts []string, accts 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM) // systemd stops with SIGTERM
 	defer stop()
 	h := server.New(server.Front{UI: web.Static(), Sessions: auth.NewSessions(7 * 24 * time.Hour),
-		Cookie: "hsm_" + port, Hosts: hosts, Check: check, Backend: ws.get})
+		Cookie: "hsm_" + port, Hosts: hosts, Check: check, Backend: ws.get, Network: new(metrics.NetReader).Read})
 	if proxy {
 		h = auth.FromProxy(h)
 	}

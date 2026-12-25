@@ -32,7 +32,8 @@ func newTest(t *testing.T) (*httptest.Server, *metrics.Procs) {
 		Files: fm, Term: tm, ConfigDir: t.TempDir()})
 	srv := httptest.NewServer(New(Front{UI: ui, Sessions: testSessions, Cookie: testCookie,
 		Check:   func(user, pw, ip string) error { return errors.New("no sign-in in this test") },
-		Backend: func(string) (http.Handler, error) { return api, nil }}))
+		Backend: func(string) (http.Handler, error) { return api, nil },
+		Network: func() metrics.Network { return metrics.Network{DNS: []string{"192.0.2.1"}} }}))
 	t.Cleanup(srv.Close)
 	return srv, p
 }
@@ -65,6 +66,19 @@ func post(srv *httptest.Server, path, origin, ctype, body string) *http.Response
 	}
 	req.Header.Set("Content-Type", ctype)
 	return do(req)
+}
+
+func TestNetworkNeedsSession(t *testing.T) {
+	srv, _ := newTest(t)
+	res, err := http.Get(srv.URL + "/api/network")
+	if err != nil || res.StatusCode != 401 {
+		t.Fatalf("no session: %v %v", res, err)
+	}
+	var out metrics.Network
+	res = get(srv, "/api/network")
+	if err := json.NewDecoder(res.Body).Decode(&out); err != nil || res.StatusCode != 200 || len(out.DNS) != 1 {
+		t.Fatalf("signed in: %d %v %+v", res.StatusCode, err, out)
+	}
 }
 
 func TestListIncludesSelfAndHeaders(t *testing.T) {

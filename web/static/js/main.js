@@ -4,9 +4,10 @@ import * as dash from './dash.js';
 import * as proc from './proc.js';
 import * as files from './files.js';
 import * as term from './term.js';
+import * as net from './net.js';
 import * as set from './settings.js';
 
-const TABS = {dash: ['Dashboard', 'dash', dash], proc: ['Processes', 'proc', proc], files: ['Files', 'files', files], term: ['Terminal', 'term', term], set: ['Settings', 'set', set]};
+const TABS = {dash: ['Dashboard', 'dash', dash], proc: ['Processes', 'proc', proc], files: ['Files', 'files', files], term: ['Terminal', 'term', term], net: ['Network', 'lan', net], set: ['Settings', 'set', set]};
 apply();
 $('.logo').innerHTML = icon('host', 'lg');
 $('.lockic').innerHTML = icon('lock', 'xl');
@@ -67,7 +68,7 @@ function route() {
 addEventListener('hashchange', route);
 
 addEventListener('keydown', e => {
-  if (e.altKey && !e.ctrlKey && /^[1-5]$/.test(e.key)) { e.preventDefault(); location.hash = $$('#tabs a')[+e.key - 1].hash; return; }
+  if (e.altKey && !e.ctrlKey && /^[1-6]$/.test(e.key)) { e.preventDefault(); location.hash = $$('#tabs a')[+e.key - 1].hash; return; }
   TABS[cur]?.[2].keys?.(e);
 });
 

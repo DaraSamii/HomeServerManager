@@ -43,7 +43,33 @@ test('bufferText: joins wrapped lines, drops the empty end, keeps the newest lin
 test('netName: plain names for network interfaces', () => {
   const v = name => netName({name, virtual: true});
   assert.equal(netName({name: 'wlp2s0', wifi: true}), 'Wi-Fi');
-  assert.equal(netName({name: 'enx4c0000000000'}), 'LAN');
+  assert.equal(netName({name: 'enx020000000000'}), 'LAN');
   assert.equal(netName({name: 'wwan0'}), 'Mobile data');
-  assert.deepEqual(['docker0', 'br-eee16403441e', 'veth1', 'wg0', 'br-lan'].map(v), ['Docker network', 'Docker network', 'Container', 'VPN', 'Virtual network']);
+  assert.deepEqual(['docker0', 'br-0123456789ab', 'veth1', 'wg0', 'br-lan'].map(v), ['Docker network', 'Docker network', 'Container', 'VPN', 'Virtual network']);
+});
+
+const {services, sentences} = await import('./static/js/net.js');
+
+test('network page: ports become services with an audience, rules become sentences', () => {
+  const port = (proto, port, program, scope, reach, more) => ({proto, port, program, scope, reach, addrs: ['*'], unit: '', about: '', user: '', container: false, ...more});
+  const svcs = services({vpn: [{name: 'wg0', port: 51820, peers: []}], links: [{name: 'wg0', virtual: true, addrs: ['10.9.0.1/24']}], ports: [
+    port('tcp', 5432, 'postgres', 'local', [], {container: true}),
+    port('tcp', 80, 'gw', 'all', [], {unit: 'gw', about: 'Example Gateway'}),
+    port('tcp', 53, 'dnsmasq', 'some', ['vpn'], {addrs: ['10.9.0.1%wg0']}),
+    port('udp', 137, 'nmbd', 'all', ['home', 'vpn']), port('tcp', 445, 'smbd', 'all', ['home', 'vpn']),
+    port('tcp', 2222, 'sshd', 'all', ['home'], {user: 'demo'}), // a user's program must not pass for the system's SSH
+    port('udp', 51820, '', 'all', ['anyone'])]});
+  assert.deepEqual(svcs.map(s => [s.name, s.ports.length, s.local]), [['VPN (WireGuard)', 1, false], ['Shared folders (Samba)', 2, false], ['sshd', 1, false],
+    ['Name lookup (DNS)', 1, false], ['Example Gateway', 1, false], ['Database', 1, true]]);
+  assert.deepEqual(svcs[3].only, ['VPN address 10.9.0.1']);
+  const rule = (to, action, dir, from, who, ports = '', proto = '', dest = '') => ({to, action, dir, from, comment: '', who, ports, proto, dest});
+  assert.deepEqual(sentences([
+    rule('137,138/udp', 'ALLOW', 'IN', '192.0.2.0/24', 'home', '137,138', 'udp'),
+    rule('51820/udp', 'ALLOW', 'IN', 'Anywhere', 'anyone', '51820', 'udp'), rule('51820/udp (v6)', 'ALLOW', 'IN', 'Anywhere (v6)', 'anyone', '51820', 'udp'),
+    rule('6000:6007/tcp', 'DENY', 'IN', '203.0.113.7', '203.0.113.7', '6000:6007', 'tcp'),
+    rule('Anywhere on eth0', 'ALLOW', 'FWD', 'Anywhere on wg0', 'vpn', '', '', 'anyone'),
+    rule('Anywhere', 'DENY', 'IN', '203.0.113.9', '203.0.113.9'),
+    rule('25/tcp', 'DENY', 'OUT', 'Anywhere', '')], svcs).map(s => [s.text, s.raw.length]), [
+    ['Home network can use Shared folders (Samba)', 1], ['Anyone can use VPN (WireGuard)', 2], ['203.0.113.7 cannot use port 6000 to 6007', 1],
+    ['VPN devices can go through this server to other networks', 1], ['203.0.113.9 cannot use any port', 1], ['25/tcp DENY OUT Anywhere', 0]]);
 });

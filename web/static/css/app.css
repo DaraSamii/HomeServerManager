@@ -374,6 +374,34 @@ td.heat{background:linear-gradient(to left,color-mix(in srgb,var(--accent) calc(
 .ed-s{display:flex;gap:18px;padding:5px 14px;font:11px/1.4 var(--mono);color:var(--text-3);border-top:1px solid var(--line)}
 .ed-ro{margin-left:auto;color:var(--warning)}
 
+/* ---------- network ---------- */
+.netp{display:flex;flex-direction:column;gap:14px}
+.netp .card-h{cursor:default}
+.netp .card-b{gap:12px;font-size:var(--fs-sm)}
+.netp button{border:0;text-align:left;cursor:default}
+.netp :is(.nrow,.ngrp-h,.badge){background:none}
+.netp .card-h .badge{background:var(--fill-2)}
+.netp button.sumc{border:1px solid var(--line)}
+.sumc b.good{color:color-mix(in srgb,var(--good) 65%,var(--text))}.sumc b.warning{color:color-mix(in srgb,var(--warning) 55%,var(--text))}.sumc b.critical{color:color-mix(in srgb,var(--critical) 75%,var(--text))}
+.ncols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:14px;align-items:start}
+.nlist,.ngrp{display:flex;flex-direction:column;min-width:0}
+.ngrp{padding:6px;border-radius:var(--r-m);background:color-mix(in srgb,var(--c) 9%,var(--fill));border-top:3px solid var(--c)}
+.ngrp-h{display:flex;align-items:center;gap:8px;padding:6px 8px;font-weight:650;border-radius:var(--r-s)}
+.ngrp-h .ic{color:var(--c)}
+.nrow{display:grid;grid-template-columns:26px minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;min-height:38px;padding:5px 8px;border-radius:var(--r-s)}
+.netp :is(.nrow,.ngrp-h):is(:hover,[aria-describedby]){background:var(--fill-2)}
+.nic{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:var(--c);background:color-mix(in srgb,var(--c) 18%,transparent)}
+.nic .ic{width:15px;height:15px}
+.nrow .nst{display:flex;white-space:nowrap;align-items:center;gap:6px;color:var(--text-2);font-size:var(--fs-xs)}
+.nrow.off .ell{color:var(--text-2)}
+.netp summary{cursor:pointer;color:var(--text-2);padding:4px 8px;font-size:var(--fs-xs)}
+.netp details .ncols{gap:0 14px;margin-top:6px}
+.ntip{width:max-content;max-width:min(340px,calc(100vw - 16px));background:var(--solid);line-height:1.45;overflow-wrap:anywhere}
+.ntip[hidden]{display:none}
+.ntip p{margin:3px 0 0;color:var(--text-2)}
+.ntip .fact{display:grid;grid-template-columns:86px minmax(0,1fr);gap:8px;margin-top:4px}
+.ntip .fact span:first-child{color:var(--text-2)}
+
 /* ---------- phones ---------- */
 /* Last in the file so these win over the rules above. Narrow, or short (a phone on its side). */
 @media (max-width:640px),(max-height:500px){

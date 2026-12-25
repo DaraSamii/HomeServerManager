@@ -14,6 +14,7 @@ A web dashboard for a Linux home server.
 - **Files:** file manager for your home folder. Trash, rename, copy, move, upload, download. Previews for photos, PDFs and videos. Text editor.
 - **Processes:** live table with search, tree view, signals and nice.
 - **Terminal:** a shell as your user, in the browser (xterm.js 6.0.0, MIT, in `web/static/vendor`). Shift+Enter, or ↵ in the key row on a phone, adds a line break without running the command.
+- **Network:** read-only page that says in plain words what the server offers and who the ufw firewall lets in (anyone, home network, VPN devices), which WireGuard devices are connected, how the server is connected, and what each firewall rule does. Who can reach a port is worked out from the ufw rules, not tested by connecting. The page does not show firewalld or other VPN programs, or rules that Docker adds itself.
 - **Settings:** appearance and options, stored in your browser.
 - **Installable:** open the dashboard on your phone or computer and choose "Install app" or "Add to Home Screen" in the browser menu. It then opens in its own window, without the address bar. It still needs a connection to the server, and a browser may refuse to install it while the server uses a self-signed certificate.
 
@@ -139,6 +140,7 @@ Taken with a demo home folder and demo processes.
 - Use it only on a network you trust. Do not forward the port on your router.
 - A user's password gives a shell as that user, with sudo if the user has sudo. Use strong passwords.
 - The main process runs as root to check passwords (PAM) and start a helper per user. The helper runs with the user's UID and groups and serves their files and terminal.
+- For the Network page, the main process also runs `ufw status`, `ss`, `wg show`, `ip route` and `systemctl show` as root, without any input from the browser. It also reads `/proc/<pid>/cgroup` to find the service behind a port, and the `Address` lines of `/etc/wireguard/*/*.conf` to name VPN devices after their profile files. Every user who can sign in sees the result: firewall rules, ports, program, service and user names, VPN device names, and VPN peer addresses. WireGuard private and preshared keys are not sent.
 - Only users on the list, with UID 1000 or higher, can sign in.
 - Sign-in limit: 20 failed tries per address per 15 minutes. There is no overall limit, so many devices together can try more passwords.
 - Behind a reverse proxy on the same machine (for example Caddy with a real certificate), listen on `127.0.0.1` and add `-proxy -hosts <public name>`. With `-proxy`, the server takes the client address from the proxy's `X-Forwarded-For`, so the sign-in limit counts each device. Without `-proxy`, all devices share the proxy's address and one device can lock out all users.
