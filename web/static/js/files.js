@@ -393,12 +393,21 @@ async function quickLook(e = items[cur]) {
   d.innerHTML = `<h2>${esc(e.name)}</h2><div class="ql-b"></div><div class="acts"><span class="dim">${bytes(e.size)} · ${date(e.mtime)}</span>
     <button class="btn" data-a="dl">${icon('download')}Download</button>${INLINE.has(x) ? `<button class="btn" data-a="tab">${icon('external')}New tab</button>` : media(e) ? '' : `<button class="btn" data-a="edit">${icon('edit')}Edit</button>`}<button class="btn primary" data-a="x" autofocus>Close</button></div>`;
   const b = $('.ql-b', d);
-  if (k === 'image') b.innerHTML = `<img alt="" src="${esc(url)}">`;
-  else if (x === 'pdf') b.innerHTML = `<iframe title="${esc(e.name)}" src="${esc(url)}"></iframe>`; // shows in the browser's own PDF viewer (tried in Chrome only)
+  const none = text => { b.innerHTML = `<div class="empty">${icon('warn', 'lg')}<span>${text}</span></div>`; };
+  if (k === 'image') {
+    b.innerHTML = `<img alt="" src="${esc(url)}">`;
+    b.firstChild.addEventListener('error', () => none('This browser cannot show this picture. Download it to open it in another app.')); // HEIC, TIFF
+  } else if (x === 'pdf' && (!navigator.pdfViewerEnabled || matchMedia('(pointer:coarse)').matches)) { // phones: no PDF viewer inside a page
+    const src = '/api/files/pdf?path=' + encodeURIComponent(e.p);
+    b.classList.add('pages'); b.tabIndex = 0; b.innerHTML = '<div class="empty">Loading…</div>';
+    api(src).then(({pages}) => {
+      b.innerHTML = Array.from({length: pages}, (_, i) => `<img loading="lazy" alt="Page ${i + 1} of ${pages}" src="${esc(`${src}&page=${i + 1}&m=${e.mtime}`)}">`).join('');
+    }).catch(() => none('No preview for this PDF. It may be damaged or locked with a password. Download it to open it in another app.'));
+  } else if (x === 'pdf') b.innerHTML = `<iframe title="${esc(e.name)}" src="${esc(url)}"></iframe>`; // shows in the browser's own PDF viewer (tried in Chrome only)
   else if ((k === 'video' || k === 'music') && INLINE.has(x)) {
     b.innerHTML = k === 'video' ? `<video controls autoplay src="${esc(url)}"></video>` : `<audio controls autoplay src="${esc(url)}"></audio>`;
     // mkv, mov and some codecs play only in some browsers; say so instead of showing a dead player
-    b.firstChild.addEventListener('error', () => { b.innerHTML = `<div class="empty">${icon('warn', 'lg')}<span>This browser cannot play this file. Download it and open it in a player such as VLC.</span></div>`; });
+    b.firstChild.addEventListener('error', () => none('This browser cannot play this file. Download it and open it in a player such as VLC.'));
   } else {
     const pre = document.createElement('pre'); pre.textContent = 'Loading…'; b.append(pre);
     fetch(url + '&text=1', {headers: {Range: 'bytes=0-262143'}}).then(r => r.ok ? r.text() : Promise.reject(new Error(r.statusText))).then(t => {

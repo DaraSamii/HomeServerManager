@@ -141,6 +141,38 @@ func filesRoutes(mux *http.ServeMux, f *files.Files) {
 		}
 		writeJSON(w, 404, map[string]string{"error": "no preview"})
 	})
+	// Phone browsers do not show a PDF inside the page, so quick look asks for its pages as pictures:
+	// without page= the page count, with it that page as a JPEG.
+	mux.HandleFunc("GET /api/files/pdf", func(w http.ResponseWriter, r *http.Request) {
+		fh, _, err := f.OpenFile(q(r, "path"))
+		if err != nil {
+			fileErr(w, err)
+			return
+		}
+		defer fh.Close()
+		if q(r, "page") == "" {
+			n, err := pdfPages(r.Context(), fh)
+			if err != nil {
+				writeJSON(w, 404, map[string]string{"error": "no preview"})
+				return
+			}
+			writeJSON(w, 200, map[string]int{"pages": n})
+			return
+		}
+		page, err := strconv.Atoi(q(r, "page"))
+		if err != nil || page < 1 {
+			writeJSON(w, 400, map[string]string{"error": "bad page"})
+			return
+		}
+		img, err := pdfPage(r.Context(), fh, page, 2000)
+		if err != nil {
+			writeJSON(w, 404, map[string]string{"error": "no preview"})
+			return
+		}
+		w.Header().Set("Cache-Control", "private, max-age=86400") // the page puts the mtime in the URL
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.Write(img)
+	})
 	mux.HandleFunc("GET /api/files/zip", func(w http.ResponseWriter, r *http.Request) {
 		paths := r.URL.Query()["path"]
 		if len(paths) == 0 {
