@@ -1,6 +1,6 @@
 // Terminal: tabs of server-side shells. Output streams over SSE (base64), input goes up in batched POSTs.
 // Sessions live on the server, so a reload reattaches to them and the replay buffer redraws the screen.
-import {$, $$, esc, api, icon, fail, toast, ask, menu, on, S, set, isDark, ctrlChar} from './core.js';
+import {$, $$, esc, api, icon, fail, toast, ask, menu, on, S, set, isDark, ctrlChar, bufferText} from './core.js';
 import {Terminal} from '../vendor/xterm/xterm.js';
 import {FitAddon} from '../vendor/xterm/addon-fit.js';
 import {WebLinksAddon} from '../vendor/xterm/addon-web-links.js';
@@ -59,8 +59,10 @@ export function init(el) {
       <button class="btn icon ghost" id="t-more" title="More actions">${icon('dots')}</button>
     </div>
     <div class="tm-body" id="t-body"></div>
-    <div class="tm-keys" id="t-keys" role="toolbar" aria-label="Terminal keys"><button class="btn" data-k="esc">Esc</button><button class="btn" data-k="tab">Tab</button><button class="btn" data-k="ctrl" aria-pressed="false">Ctrl</button>
-      ${[['D', 'back', 'Left'], ['B', 'down', 'Down'], ['A', 'up', 'Up'], ['C', 'fwd', 'Right']].map(([k, ic, t]) => `<button class="btn" data-k="${k}" aria-label="${t}">${icon(ic)}</button>`).join('')}</div></div>`;
+    <div class="tm-keys" id="t-keys" role="toolbar" aria-label="Terminal keys"><button class="btn" data-k="esc">Esc</button><button class="btn" data-k="tab">Tab</button><button class="btn" data-k="ctrl" aria-pressed="false">Ctrl</button><button class="btn" data-k="break" aria-label="Line break without running the command">↵</button>
+      ${[['D', 'back', 'Left'], ['B', 'down', 'Down'], ['A', 'up', 'Up'], ['C', 'fwd', 'Right']].map(([k, ic, t]) => `<button class="btn" data-k="${k}" aria-label="${t}">${icon(ic)}</button>`).join('')}
+      ${[['\x03', '^C', 'Ctrl+C, stop the program'], ['paste', 'Paste', 'Paste'], ['|', '|', 'Pipe'], ['/', '/', 'Slash'], ['-', '-', 'Dash'], ['~', '~', 'Tilde'], ['H', 'Home', 'Start of line'], ['F', 'End', 'End of line']]
+    .map(([k, t, label]) => `<button class="btn" data-k="${k}" aria-label="${label}">${t}</button>`).join('')}</div></div>`;
   $('#t-new').onclick = () => open('.');
   for (const [id, , , run] of TOOLS) $('#' + id).onclick = run;
   $('#t-more').onclick = e => menu(TOOLS.map(([, ic, title, run]) => ({label: title.replace(/ \(.*/, ''), icon: ic, run})), e.currentTarget);
@@ -167,10 +169,16 @@ async function send(s, d) {
 function setCtrl(v) { ctrl = v; const b = $('#t-keys [data-k="ctrl"]'); b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); }
 function press(k) {
   if (k === 'ctrl') { setCtrl(!ctrl); cur.term.focus(); return; }
+  if (k === 'paste') { setCtrl(false); paste(); return; }
+  if (k === 'break') { setCtrl(false); lineBreak(); return; }
+  if (/^[^A-Z]$/.test(k)) { cur.term.input(k); setCtrl(false); return; } // a plain character
   if (k === 'esc' || k === 'tab') setCtrl(false);
   cur.term.input(k === 'esc' ? '\x1b' : k === 'tab' ? '\t' : ctrl ? '\x1b[1;5' + k : (cur.term.modes.applicationCursorKeysMode ? '\x1bO' : '\x1b[') + k);
   setCtrl(false);
 }
+
+// A pasted line break is text to the shell, so it does not run the command. Esc+Enter is for programs that do not take marked pastes.
+function lineBreak() { if (cur.term.modes.bracketedPasteMode) cur.term.paste('\n'); else cur.term.input('\x1b\r'); }
 
 function focus(s) {
   if (!s) return;
@@ -209,9 +217,23 @@ function style(s) {
 
 async function copy() {
   const t = cur?.term.getSelection();
+  if (!t && cur && matchMedia('(pointer:coarse)').matches) return pickText();
   if (!t) return toast('Select text in the terminal first', 'info', 1500);
   try { await navigator.clipboard.writeText(t); toast('Copied', 'ok', 1200); } catch { fail(new Error('The browser blocked clipboard access; use Ctrl+Shift+C inside the terminal')); }
   cur.term.focus();
+}
+// A finger drag scrolls the terminal, so touch screens select from a plain-text copy of the output.
+function pickText() {
+  const d = document.createElement('dialog');
+  d.innerHTML = '<h2>Terminal text</h2><p>Hold a word to select it, or copy everything.</p><pre class="tm-text" tabindex="0"></pre><div class="acts"><button class="btn" value="c">Close</button><button class="btn primary" value="all">Copy all</button></div>';
+  const pre = $('pre', d); pre.textContent = bufferText(cur.term.buffer.active);
+  document.body.append(d);
+  d.addEventListener('close', () => d.remove());
+  $('[value=c]', d).onclick = () => d.close();
+  $('[value=all]', d).onclick = async () => {
+    try { await navigator.clipboard.writeText(pre.textContent); toast('Copied', 'ok', 1200); d.close(); } catch { fail(new Error('The browser blocked clipboard access; select the text and copy it instead')); }
+  };
+  d.showModal(); pre.scrollTop = pre.scrollHeight;
 }
 async function paste() {
   if (!cur) return;
@@ -233,6 +255,7 @@ function keyFilter(e) {
   if (e.type !== 'keydown') return true;
   if (appKey(e)) return false;
   if (e.ctrlKey && !e.altKey && (e.key === '=' || e.key === '+' || e.key === '-')) { e.preventDefault(); set('termFont', Math.min(28, Math.max(9, S.termFont + (e.key === '-' ? -1 : 1)))); return false; }
+  if (e.key === 'Enter' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.isComposing) { e.preventDefault(); lineBreak(); return false; }
   if (e.ctrlKey && e.shiftKey && e.code === 'KeyC') { e.preventDefault(); copy(); return false; }
   if (e.ctrlKey && e.shiftKey && e.code === 'KeyV') return false; // the browser's own paste event reaches xterm
   return !(e.altKey && !e.shiftKey && /^Digit[1-5]$/.test(e.code)); // Alt+1..5 switch app tabs

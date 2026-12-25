@@ -118,6 +118,15 @@ const P = {
 };
 // What a terminal gets when Ctrl is held with a character: Ctrl+C is 3. Others pass unchanged.
 export const ctrlChar = c => /^[@-_a-z ]$/.test(c) ? String.fromCharCode(c.charCodeAt(0) & 31) : c;
+// The last lines of an xterm buffer as text; a line the terminal wrapped at its edge is one line again.
+export function bufferText(buf, max = 1000) {
+  const out = [];
+  for (let i = Math.max(0, buf.length - max); i < buf.length; i++) {
+    const l = buf.getLine(i), t = l.translateToString(!buf.getLine(i + 1)?.isWrapped);
+    if (l.isWrapped && out.length) out[out.length - 1] += t; else out.push(t);
+  }
+  return out.join('\n').trimEnd();
+}
 export const icon = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || P.file}</svg>`;
 
 // ---------- toasts ----------

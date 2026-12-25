@@ -27,10 +27,17 @@ test('treeRows: order, depth, guide colours and groups', () => {
   ]);
 });
 
-const {ctrlChar} = await import('./static/js/core.js');
+const {ctrlChar, bufferText} = await import('./static/js/core.js');
 
 test('ctrlChar: the control codes a terminal expects', () => {
   assert.deepEqual(['c', 'C', '[', ' ', '1', 'é'].map(ctrlChar), ['\x03', '\x03', '\x1b', '\0', '1', 'é']);
+});
+
+test('bufferText: joins wrapped lines, drops the empty end, keeps the newest lines', () => {
+  const rows = [['old'], ['ab  '], ['cd  ', true], ['x   '], ['    ']];
+  const buf = {length: rows.length, getLine: i => rows[i] && {isWrapped: !!rows[i][1], translateToString: trim => trim ? rows[i][0].trimEnd() : rows[i][0]}};
+  assert.equal(bufferText(buf), 'old\nab  cd\nx');
+  assert.equal(bufferText(buf, 4), 'ab  cd\nx');
 });
 
 test('netName: plain names for network interfaces', () => {
