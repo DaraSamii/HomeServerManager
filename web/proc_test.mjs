@@ -7,6 +7,11 @@ globalThis.localStorage = {getItem: k => store[k] ?? null, setItem: (k, v) => { 
 globalThis.matchMedia = () => ({matches: false, addEventListener() {}});
 globalThis.addEventListener = () => {};
 const {treeRows} = await import('./static/js/proc.js');
+const {ctrlChar} = await import('./static/js/core.js');
+
+test('ctrlChar: the control codes a terminal expects', () => {
+  assert.deepEqual(['c', 'C', '[', ' ', '1', 'é'].map(ctrlChar), ['\x03', '\x03', '\x1b', '\0', '1', 'é']);
+});
 
 test('treeRows: order, depth, guide colours and groups', () => {
   // 1 ─┬ 2 ─ 4

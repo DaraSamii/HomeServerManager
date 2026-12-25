@@ -227,11 +227,11 @@ td.heat{background:linear-gradient(to left,color-mix(in srgb,var(--accent) calc(
 .space{margin-top:auto;padding:12px 10px 4px;display:flex;flex-direction:column;gap:6px;font-size:var(--fs-xs);color:var(--text-2)}
 .f-main{display:flex;flex-direction:column;min-height:0;min-width:0}
 .f-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) auto}
-.crumbs{display:flex;align-items:center;gap:2px;flex:1;min-width:120px;height:30px;padding:0 6px;border-radius:var(--r-s);background:var(--fill);border:1px solid var(--line);overflow:hidden;cursor:text}
-.crumbs button{border:0;background:none;padding:2px 6px;border-radius:6px;cursor:pointer;white-space:nowrap;color:var(--text-2)}
+.crumbs{display:flex;align-items:center;gap:2px;flex:1;min-width:120px;height:30px;padding:0 6px;border-radius:var(--r-s);background:var(--fill);border:1px solid var(--line);overflow-x:auto;scrollbar-width:none;cursor:text}
+.crumbs button{flex:none;border:0;background:none;padding:2px 6px;border-radius:6px;cursor:pointer;white-space:nowrap;color:var(--text-2)}
 .crumbs button:hover{background:var(--fill-2);color:var(--text)}
 .crumbs button:last-of-type{color:var(--text);font-weight:600}
-.crumbs .ic{color:var(--text-3);width:12px;height:12px}
+.crumbs .ic{flex:none;color:var(--text-3);width:12px;height:12px}
 .crumbs.drop{outline:2px dashed var(--accent)}
 .toolbar .path-in{flex:1;min-width:120px}
 .toolbar .search #f-q{width:200px}
@@ -298,6 +298,7 @@ td.heat{background:linear-gradient(to left,color-mix(in srgb,var(--accent) calc(
 .tt .x .ic{width:12px;height:12px}
 .tm-body{flex:1;min-height:0;position:relative;padding:10px 4px 4px 12px}
 .tm-body>div{position:absolute;inset:10px 4px 4px 12px}
+#f-placesbtn,#f-more,#t-more,.mo,.more,.tm-keys{display:none} /* for small or touch screens, see the end */
 .tm-body .xterm{height:100%;touch-action:none}
 .tm-body .xterm-viewport{background:transparent!important}
 .tm .empty{height:100%}
@@ -397,8 +398,29 @@ td.heat{background:linear-gradient(to left,color-mix(in srgb,var(--accent) calc(
   #p-tree,#p-pause{padding:0 9px}
   .dash-h .seg{max-width:100%;overflow-x:auto}
   .dash-h .seg button{padding:0 9px;white-space:nowrap}
-  .f-list .table :is(th,td):not(:first-child){padding-left:7px}
-  .f-list .table td.nm{max-width:40vw}
+  /* Files: one line with places, back, up, the path and More, one with search, view and New. */
+  #f-fwd,#f-copyloc,#f-hid{display:none}
+  #f-more{display:inline-flex}
+  .f-main .toolbar .search{flex:1 1 120px}
+  #f-view,#f-new{order:1}
+  /* A file is two lines: the name, then its details. */
+  .f-list .table,.f-list tbody{display:block}
+  .f-list thead{display:block;position:sticky;top:0;z-index:1}
+  .f-list thead tr{display:flex}
+  .f-list .table th:not(:first-child){width:auto;padding-left:7px}
+  .f-list th.mo{display:none}
+  .f-list th:nth-last-child(2){flex:1} /* the header colour reaches the edge */
+  .f-list tbody tr{display:grid;grid-template-columns:minmax(0,auto) auto minmax(0,1fr) auto;padding:7px 4px 7px 8px;border-radius:var(--r-s)}
+  #views .f-list .table td{width:auto;padding:0 10px 0 0;font-size:var(--fs-xs);text-align:left}
+  #views .f-list .table td.nm{grid-column:1/4;font-size:inherit}
+  #views .f-list .table td:nth-child(2){padding-left:26px}
+  #views .f-list .table td:empty{padding-right:0} /* folders have no size */
+  .ql .acts{flex-wrap:wrap}
+  .ql .acts .dim{flex:1 1 100%}
+  #views .f-list .table td.mo{grid-area:1/4/3/5;align-self:center;padding:0}
+  /* Terminal: the tools sit in one menu, so the tabs get the width. */
+  #t-copy,#t-paste,#t-clear,#t-zo,#t-zi{display:none}
+  #t-more{display:inline-flex}
   .table :is(th,td){padding-left:7px;padding-right:7px}
   #p-tbl td.nm{max-width:38vw}
   /* Session tabs scroll sideways; the buttons after them stay in reach. */
@@ -408,7 +430,8 @@ td.heat{background:linear-gradient(to left,color-mix(in srgb,var(--accent) calc(
   .opt{flex-wrap:wrap;gap:8px 12px;padding:10px 14px}
   .opt>div:first-child{flex:1 1 180px}
   .opt .seg{max-width:100%;overflow-x:auto}
-  .opt input[type=range]{flex:1;width:auto;min-width:120px}
+  .opt input[type=range]{order:1;flex:1 1 100%}
+  .swatches{flex-wrap:wrap}
   .walls{grid-template-columns:repeat(auto-fill,minmax(88px,1fr));padding:4px 14px 14px}
   .ed-h{flex-wrap:wrap}
   .ed-n{max-width:70%}
@@ -416,7 +439,8 @@ td.heat{background:linear-gradient(to left,color-mix(in srgb,var(--accent) calc(
 @media (max-height:500px){
   .chips4{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
-@media (max-width:1000px){#f-panebtn{display:none}} /* the pane it opens is hidden at this width */
+/* The pane and the places list are hidden at this width. */
+@media (max-width:1000px){#f-panebtn,.opt[data-row=filesPane]{display:none}#f-placesbtn{display:inline-flex}}
 @media (pointer:coarse){
   .btn{height:36px}
   .btn.icon{width:36px}
@@ -424,6 +448,23 @@ td.heat{background:linear-gradient(to left,color-mix(in srgb,var(--accent) calc(
   .menu .mi{height:40px}
   #views .table td{padding-top:9px;padding-bottom:9px}
   .tt .x{width:28px;height:28px}
+  .crumbs{height:36px}
+  .crumbs button{height:100%}
+  #f-more,.more{display:inline-flex}
+  .view:focus-visible{outline:none} /* Chromium rings the whole tab after a reload */
+  .mo{display:table-cell}
+  .f-list .table .mo:not(:first-child){padding:0 6px 0 0}
+  .gi{position:relative}
+  .gi .more{position:absolute;top:2px;right:2px}
+  .tm-keys{display:flex;gap:4px;padding:6px;border-top:1px solid var(--line)}
+  .tm-keys .btn{flex:1;min-width:0;padding:0;justify-content:center}
+  .sw,.swatches input[type=color]{width:34px;height:34px}
+  .switch{width:48px;height:28px;border-radius:14px}
+  .switch::after{width:24px;height:24px}
+  .switch:checked::after{transform:translateX(20px)}
+  input[type=range]{height:32px}
+  input[type=range]::-webkit-slider-thumb{width:26px;height:26px;margin-top:-10px}
+  input[type=range]::-moz-range-thumb{width:26px;height:26px}
   .dash-grid .card-h .fold{opacity:1} /* no hover to reveal it */
   .input,select.input{height:36px;font-size:16px} /* iOS zooms the page into smaller inputs */
 }

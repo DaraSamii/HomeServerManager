@@ -115,6 +115,8 @@ const P = {
   wrap: '<path d="M4 6h16M4 12h13a3 3 0 0 1 0 6h-4M4 18h5"/><path d="m15 16-2 2 2 2"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
 };
+// What a terminal gets when Ctrl is held with a character: Ctrl+C is 3. Others pass unchanged.
+export const ctrlChar = c => /^[@-_a-z ]$/.test(c) ? String.fromCharCode(c.charCodeAt(0) & 31) : c;
 export const icon = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || P.file}</svg>`;
 
 // ---------- toasts ----------

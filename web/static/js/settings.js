@@ -10,7 +10,7 @@ const GROUPS = [
   ['Wallpaper and glass', 'wall', [
     ['wall', 'Wallpaper', '', 'walls'],
     ['wallUp', 'Upload a picture', 'From this device, up to 25 MiB. It is kept on the server and shows on every browser that picks Image.', 'upload'],
-    ['wallImg', 'Or use a file on the server', 'A path in your home folder, e.g. Pictures/bg.jpg; clear it to show the uploaded picture. Right-click an image in Files for "Use as wallpaper".', {text: {ph: 'Pictures/wallpaper.jpg'}}],
+    ['wallImg', 'Or use a file on the server', 'A path in your home folder, e.g. Pictures/bg.jpg; clear it to show the uploaded picture. In Files, the menu of an image has "Use as wallpaper".', {text: {ph: 'Pictures/wallpaper.jpg'}}],
     ['bgBlur', 'Wallpaper blur', '', {min: 0, max: 40, step: 10, unit: 'px'}],
     ['bgDim', 'Wallpaper darkness', 'Darkens the wallpaper behind the panels.', {min: 0, max: 80, step: 20, unit: '%'}],
     ['panelA', 'Panel opacity', 'How solid the glass panels are.', {min: 15, max: 95, step: 20, unit: '%'}],

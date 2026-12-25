@@ -38,6 +38,7 @@ const sortSt = Object.assign({k: 'name', desc: false}, JSON.parse(localStorage.g
 const trashSort = {k: 'mtime', desc: true}, st = () => mode === 'trash' ? trashSort : sortSt; // Trash opens newest deleted first
 
 let root, cwd = '.', items = [], sel = new Set(), anchor = -1, cur = -1, back = [], fwd = [], mode = 'dir', query = '';
+let touch = false, selecting = false; // touch: the last press was a finger; selecting: taps add and remove items
 let clip = null, places = null, typed = '', typedAt = 0, statTimer = 0, searchTimer = 0, loadSeq = 0;
 
 export function init(el) {
@@ -46,6 +47,7 @@ export function init(el) {
     <nav class="glass panel places" id="f-places" aria-label="Places"></nav>
     <div class="glass panel f-main">
       <div class="toolbar">
+        <button class="btn icon" id="f-placesbtn" title="Places">${icon('sidebar')}</button>
         <button class="btn icon" id="f-back" title="Back (Alt+Left)">${icon('back')}</button>
         <button class="btn icon" id="f-fwd" title="Forward (Alt+Right)">${icon('fwd')}</button>
         <button class="btn icon" id="f-up" title="Up (Alt+Up)">${icon('up')}</button>
@@ -55,6 +57,7 @@ export function init(el) {
         <div class="seg" id="f-view"><button data-v="list" title="List">${icon('list')}</button><button data-v="grid" title="Icons">${icon('grid')}</button></div>
         <button class="btn icon" id="f-hid" title="Show hidden files (Ctrl+H)">${icon('eye')}</button>
         <button class="btn" id="f-new">${icon('plus')}New</button>
+        <button class="btn icon" id="f-more" title="More actions">${icon('dots')}</button>
         <button class="btn icon" id="f-panebtn" title="Information panel (F11)">${icon('sidebar')}</button>
       </div>
       <div class="f-body">
@@ -71,23 +74,38 @@ export function init(el) {
   $('#f-hid').onclick = () => set('filesHidden', !S.filesHidden);
   $('#f-panebtn').onclick = () => set('filesPane', !S.filesPane);
   $('#f-new').onclick = e => menu(newItems(), e.currentTarget);
+  $('#f-more').onclick = e => (selecting ? itemMenu : bgMenu)(e.currentTarget);
+  $('#f-placesbtn').onclick = e => menu([...(places?.places || []).map(p => ({label: p.name, icon: PLACE_IC[p.name] || 'folder', run: () => go(p.path)})),
+    '-', {label: 'Trash', icon: 'trash', run: () => showTrash()}], e.currentTarget);
   $('#f-copyloc').onclick = () => copyPath({p: cwd});
   $('#f-crumbs').onclick = e => { const b = e.target.closest('button'); if (b) go(b.dataset.p); else editPath(); };
   $('#f-q').oninput = e => { clearTimeout(searchTimer); searchTimer = setTimeout(() => search(e.target.value.trim()), 300); };
   $('#f-q').onkeydown = e => { if (e.key === 'Escape') { e.target.value = ''; search(''); $('#f-list').focus(); } if (e.key === 'ArrowDown') { e.preventDefault(); $('#f-list').focus(); pick(0); } };
 
   const list = $('#f-list');
+  el.addEventListener('pointerdown', e => { touch = e.pointerType === 'touch'; }, true);
   list.addEventListener('mousedown', e => {
     const i = idx(e.target);
+    if (i >= 0 && (touch || e.target.closest('.more'))) return; // the click handler decides
     if (i < 0) { if (e.button === 0 && !e.ctrlKey && !e.shiftKey) { sel.clear(); cur = -1; paint(); } return; }
     if (e.button === 2 && sel.has(i)) return; // right-click inside the selection keeps it
     if (e.button === 0 && sel.has(i) && !e.ctrlKey && !e.shiftKey) return; // may start a drag of the whole selection; click handler narrows it
     pick(i, e);
   });
-  list.addEventListener('click', e => { const i = idx(e.target); if (i >= 0 && !e.ctrlKey && !e.shiftKey && sel.size > 1) pick(i); });
-  list.addEventListener('dblclick', e => { const i = idx(e.target); if (i >= 0) open(items[i]); });
-  list.addEventListener('contextmenu', e => { e.preventDefault(); const i = idx(e.target); i >= 0 ? itemMenu(e) : bgMenu(e); });
-  list.addEventListener('click', e => { const th = e.target.closest('th'); if (th) { const k = th.dataset.k; st().desc = st().k === k ? !st().desc : k !== 'name'; st().k = k; localStorage.setItem('hsm.files', JSON.stringify(sortSt)); sortItems(); render(); } });
+  list.addEventListener('click', e => {
+    const i = idx(e.target), more = e.target.closest('.more');
+    if (i < 0) return;
+    if (more) { if (!sel.has(i)) pick(i); itemMenu(more); }
+    else if (touch) tap(i);
+    else if (!e.ctrlKey && !e.shiftKey && sel.size > 1) pick(i);
+  });
+  list.addEventListener('dblclick', e => { const i = idx(e.target); if (i >= 0 && !touch && !e.target.closest('.more')) open(items[i]); });
+  list.addEventListener('contextmenu', e => { e.preventDefault(); const i = idx(e.target);
+    if (i < 0) return bgMenu(e);
+    if (!sel.has(i)) pick(i); // a long press sends no mousedown first
+    itemMenu(e);
+  });
+  list.addEventListener('click', e => { const th = e.target.closest('th[data-k]'); if (th) { const k = th.dataset.k; st().desc = st().k === k ? !st().desc : k !== 'name'; st().k = k; localStorage.setItem('hsm.files', JSON.stringify(sortSt)); sortItems(); render(); } });
   dnd(list);
   $('#f-places').addEventListener('click', e => { const b = e.target.closest('.pl'); if (b) b.dataset.trash ? showTrash() : go(b.dataset.p); });
   $('#f-places').addEventListener('contextmenu', e => { const b = e.target.closest('.pl'); if (!b || b.dataset.trash) return; e.preventDefault();
@@ -167,6 +185,7 @@ function sortItems() {
 }
 
 // ---------- rendering ----------
+const moreBtn = e => `<button class="btn icon ghost more" aria-label="Actions for ${esc(e.name)}">${icon('dots')}</button>`; // shown on touch screens only
 function render(note = '') {
   if (!root) return;
   $('.fm', root).classList.toggle('nopane', !S.filesPane);
@@ -181,12 +200,12 @@ function render(note = '') {
     list.innerHTML = `<div class="empty">${icon(mode === 'trash' ? 'trash' : query ? 'search' : 'folder', 'xl')}<div>${mode === 'trash' ? 'Trash is empty' : query ? 'No matches' : 'This folder is empty'}</div>${mode === 'dir' && !query ? '<div class="faint">Drop files here to upload them</div>' : ''}</div>`;
   } else if (S.filesView === 'grid' && mode === 'dir') {
     list.innerHTML = '<div class="grid">' + items.map((e, i) => `<div class="gi${sel.has(i) ? ' sel' : ''}${cutSet.has(e.p) ? ' cut' : ''}${e.name[0] === '.' ? ' hid' : ''}" data-i="${i}" draggable="true" title="${esc(e.name)}">
-      <div class="th${kind(e) === 'video' ? ' vid' : ''}">${hasThumb(e) ? thumb(e) : fic(e)}</div><div class="n">${esc(e.name)}</div></div>`).join('') + '</div>';
+      <div class="th${kind(e) === 'video' ? ' vid' : ''}">${hasThumb(e) ? thumb(e) : fic(e)}</div><div class="n">${esc(e.name)}</div>${moreBtn(e)}</div>`).join('') + '</div>';
     for (const img of $$('img', list)) img.onerror = () => { const e = items[idx(img)]; if (e) img.outerHTML = fic(e); };
   } else {
     const cols = mode === 'trash' ? [['name', 'Name'], ['orig', 'Original location'], ['mtime', 'Deleted', 1], ['size', 'Size', 1]] :
       query ? [['name', 'Name'], ['parent', 'Folder'], ['size', 'Size', 1], ['mtime', 'Modified', 1]] : COLS;
-    list.innerHTML = `<table class="table"><thead><tr>${cols.map(([k, t, r]) => `<th data-k="${k}" class="${r ? 'r' : ''}${st().k === k ? ' sorted' : ''}">${t}${st().k === k ? icon(st().desc ? 'down' : 'up') : ''}</th>`).join('')}</tr></thead><tbody>` +
+    list.innerHTML = `<table class="table"><thead><tr>${cols.map(([k, t, r]) => `<th data-k="${k}" class="${r ? 'r' : ''}${st().k === k ? ' sorted' : ''}">${t}${st().k === k ? icon(st().desc ? 'down' : 'up') : ''}</th>`).join('')}<th class="mo"></th></tr></thead><tbody>` +
       items.map((e, i) => `<tr data-i="${i}" draggable="${mode === 'dir'}" class="${sel.has(i) ? 'sel' : ''}${cutSet.has(e.p) ? ' cut' : ''}${e.name[0] === '.' ? ' hid' : ''}">` + cols.map(([k, , r]) => {
         if (k === 'name') return `<td class="nm">${fic(e)}<span class="ell">${esc(e.name)}</span></td>`;
         if (k === 'size') return `<td class="r dim">${e.dir ? '' : bytes(e.size)}</td>`;
@@ -194,7 +213,7 @@ function render(note = '') {
         if (k === 'kind') return `<td class="dim">${e.dir ? 'Folder' : esc(ext(e.name).toUpperCase() || 'File')}</td>`;
         if (k === 'orig') return `<td class="dim ell">${esc(loc(e.orig))}</td>`;
         return `<td class="dim ell">${esc(e.parent === '.' ? '~' : '~/' + e.parent)}</td>`;
-      }).join('') + '</tr>').join('') + '</tbody></table>';
+      }).join('') + `<td class="mo">${moreBtn(e)}</td></tr>`).join('') + '</tbody></table>';
   }
   status(note); pane();
 }
@@ -207,6 +226,7 @@ function crumbs() {
   let acc = '.';
   c.innerHTML = `<button data-p=".">${icon('home')} Home</button>` + parts.map(p => { acc = join(acc, p); return icon('fwd') + `<button data-p="${esc(acc)}">${esc(p)}</button>`; }).join('') +
     (query ? icon('search') + `<span class="faint">“${esc(query)}”</span>` : '');
+  c.scrollLeft = c.scrollWidth; // deep paths: show the folder you are in
 }
 
 function editPath() {
@@ -223,6 +243,7 @@ function editPath() {
 }
 
 function status(note) {
+  if (!sel.size) selecting = false;
   const dirs = items.filter(e => e.dir).length, s = [...sel].map(i => items[i]), sz = s.reduce((a, e) => a + (e.dir ? 0 : e.size || 0), 0);
   const used = places?.total ? (places.total - places.free) / places.total * 100 : 0;
   $('#f-status').innerHTML = `<span>${dirs} folder${dirs === 1 ? '' : 's'}, ${items.length - dirs} file${items.length - dirs === 1 ? '' : 's'}</span>` +
@@ -268,6 +289,13 @@ function pick(i, e = {}) {
 function paint() { // cheaper than render(): only classes, pane and status change
   for (const n of $$('#f-list [data-i]')) n.classList.toggle('sel', sel.has(+n.dataset.i));
   status(); pane();
+}
+function tap(i) { // a finger has no double click: one tap opens. Files open in quick look, so no tap lands in the editor
+  const e = items[i];
+  if (selecting) return pick(i, {ctrlKey: true});
+  pick(i);
+  if (mode === 'trash') return;
+  if (e.dir) go(e.p); else quickLook(e);
 }
 const picked = () => [...sel].sort((a, b) => a - b).map(i => items[i]).filter(Boolean);
 
@@ -322,7 +350,7 @@ async function emptyTrash() {
 }
 function toClip(op, list = picked()) {
   if (!list.length || mode !== 'dir') return;
-  clip = {op, paths: list.map(e => e.p)};
+  clip = {op, paths: list.map(e => e.p)}; selecting = false;
   toast(`${list.length} item${list.length === 1 ? '' : 's'} ${op === 'move' ? 'cut' : 'copied'}`, 'info', 1500);
   render();
 }
@@ -402,12 +430,13 @@ const newItems = () => [
 ];
 function itemMenu(e) {
   const s = picked(), one = s.length === 1 ? s[0] : null;
+  const select = touch && (selecting ? {label: 'Stop selecting', icon: 'x', run: () => { sel.clear(); cur = -1; paint(); }} : {label: 'Select', icon: 'check', run: () => { selecting = true; }});
   if (mode === 'trash') return menu([
-    {label: 'Restore', icon: 'restore', run: () => restore(s)}, '-',
+    select, {label: 'Restore', icon: 'restore', run: () => restore(s)}, '-',
     {label: 'Delete for good', icon: 'x', key: 'Del', danger: true, run: () => destroy(s)},
   ], e);
   menu([
-    one && (one.dir ? {label: 'Open', icon: 'folder', key: 'Enter', run: () => open(one)} : editable(one) ? {label: 'Edit', icon: 'edit', key: 'Enter', run: () => open(one)} : {label: 'Open in new tab', icon: 'external', key: 'Enter', run: () => open(one)}),
+    select, one && (one.dir ? {label: 'Open', icon: 'folder', key: 'Enter', run: () => open(one)} : editable(one) ? {label: 'Edit', icon: 'edit', key: 'Enter', run: () => open(one)} : {label: 'Open in new tab', icon: 'external', key: 'Enter', run: () => open(one)}),
     one && !one.dir && !one.link && !editable(one) && !media(one) && {label: 'Edit as text', icon: 'edit', run: () => edit(one, reload)},
     one && !one.dir && {label: 'Quick look', icon: 'eye', key: 'Space', run: () => quickLook(one)},
     query && one && {label: 'Open containing folder', icon: 'folder', run: () => go(one.parent).then(() => { const i = items.findIndex(x => x.name === one.name); if (i >= 0) pick(i); })},
@@ -435,13 +464,14 @@ function bgMenu(e) {
   menu([
     {header: 'Create'}, ...newItems(), '-',
     {label: 'Paste', icon: 'paste', key: 'Ctrl+V', disabled: !clip, run: () => paste()},
-    {label: 'Select all', icon: 'check', key: 'Ctrl+A', disabled: !items.length, run: () => { sel = new Set(items.keys()); paint(); }},
+    {label: 'Select all', icon: 'check', key: 'Ctrl+A', disabled: !items.length, run: () => { sel = new Set(items.keys()); selecting = touch; paint(); }},
     '-',
     {label: 'Show hidden files', checked: S.filesHidden, run: () => set('filesHidden', !S.filesHidden)},
     {label: 'Icons view', checked: S.filesView === 'grid', run: () => set('filesView', S.filesView === 'grid' ? 'list' : 'grid')},
     {header: 'Sort by'}, ...COLS.map(sortBy), {label: 'Descending', checked: st().desc, run: () => { st().desc = !st().desc; localStorage.setItem('hsm.files', JSON.stringify(sortSt)); sortItems(); render(); }},
     '-',
     {label: 'Open terminal here', icon: 'term', key: 'F4', run: () => emit('open-term', cwd)},
+    {label: 'Copy path', icon: 'link', run: () => copyPath({p: cwd})},
     {label: 'Download folder as zip', icon: 'download', run: () => download([{p: cwd, dir: true}])},
     {label: 'Reload', icon: 'refresh', key: 'F5', run: reload},
     {label: 'Properties', icon: 'info', run: () => props([])},
@@ -521,7 +551,7 @@ async function upload(list, dir) {
 
 // ---------- keyboard ----------
 export function keys(e) {
-  if (e.target.closest?.('input, textarea, dialog, .menu')) return;
+  if (e.target.closest?.('input, textarea, dialog, .menu, .more')) return;
   const k = e.key, c = e.ctrlKey || e.metaKey, n = items.length;
   const cols = S.filesView === 'grid' && mode === 'dir' ? Math.max(1, Math.round($('#f-list .grid')?.clientWidth / ($('#f-list .gi')?.offsetWidth + 6)) || 1) : 1;
   const H = {

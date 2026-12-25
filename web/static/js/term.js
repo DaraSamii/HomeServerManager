@@ -1,6 +1,6 @@
 // Terminal: tabs of server-side shells. Output streams over SSE (base64), input goes up in batched POSTs.
 // Sessions live on the server, so a reload reattaches to them and the replay buffer redraws the screen.
-import {$, $$, esc, api, icon, fail, toast, ask, on, S, set, isDark} from './core.js';
+import {$, $$, esc, api, icon, fail, toast, ask, menu, on, S, set, isDark, ctrlChar} from './core.js';
 import {Terminal} from '../vendor/xterm/xterm.js';
 import {FitAddon} from '../vendor/xterm/addon-fit.js';
 import {WebLinksAddon} from '../vendor/xterm/addon-web-links.js';
@@ -16,6 +16,15 @@ const THEMES = {
 const FAMILIES = {mono: () => getComputedStyle(document.documentElement).getPropertyValue('--mono').trim() || 'monospace',
   jetbrains: () => '"JetBrains Mono", monospace', fira: () => '"Fira Code", monospace', cascadia: () => '"Cascadia Code", monospace', courier: () => '"Courier New", monospace'};
 
+const TOOLS = [
+  ['t-copy', 'copy', 'Copy selection (Ctrl+Shift+C)', () => copy()],
+  ['t-paste', 'paste', 'Paste (Ctrl+Shift+V)', () => paste()],
+  ['t-clear', 'refresh', 'Clear scrollback', () => { cur?.term.clear(); cur?.term.focus(); }],
+  ['t-zo', 'zoomout', 'Smaller text (Ctrl+-)', () => set('termFont', Math.max(9, S.termFont - 1))],
+  ['t-zi', 'zoomin', 'Larger text (Ctrl+=)', () => set('termFont', Math.min(28, S.termFont + 1))],
+];
+
+let ctrl = false; // the on-screen Ctrl key is waiting for the next character
 let root, cur = null, pendingCwd = null, ready = false;
 const tabs = new Map(); // id -> session
 
@@ -46,19 +55,17 @@ export function init(el) {
   el.innerHTML = `<div class="tm glass">
     <div class="tm-tabs"><div id="t-tabs" style="display:contents"></div>
       <button class="btn icon ghost" id="t-new" title="New terminal (Alt+Shift+T)">${icon('plus')}</button><span class="sp"></span>
-      <button class="btn icon ghost" id="t-copy" title="Copy selection (Ctrl+Shift+C)">${icon('copy')}</button>
-      <button class="btn icon ghost" id="t-paste" title="Paste (Ctrl+Shift+V)">${icon('paste')}</button>
-      <button class="btn icon ghost" id="t-clear" title="Clear scrollback">${icon('refresh')}</button>
-      <button class="btn icon ghost" id="t-zo" title="Smaller text (Ctrl+-)">${icon('zoomout')}</button>
-      <button class="btn icon ghost" id="t-zi" title="Larger text (Ctrl+=)">${icon('zoomin')}</button>
+      ${TOOLS.map(([id, ic, title]) => `<button class="btn icon ghost" id="${id}" title="${title}">${icon(ic)}</button>`).join('')}
+      <button class="btn icon ghost" id="t-more" title="More actions">${icon('dots')}</button>
     </div>
-    <div class="tm-body" id="t-body"></div></div>`;
+    <div class="tm-body" id="t-body"></div>
+    <div class="tm-keys" id="t-keys" role="toolbar" aria-label="Terminal keys"><button class="btn" data-k="esc">Esc</button><button class="btn" data-k="tab">Tab</button><button class="btn" data-k="ctrl" aria-pressed="false">Ctrl</button>
+      ${[['D', 'back', 'Left'], ['B', 'down', 'Down'], ['A', 'up', 'Up'], ['C', 'fwd', 'Right']].map(([k, ic, t]) => `<button class="btn" data-k="${k}" aria-label="${t}">${icon(ic)}</button>`).join('')}</div></div>`;
   $('#t-new').onclick = () => open('.');
-  $('#t-copy').onclick = copy;
-  $('#t-paste').onclick = paste;
-  $('#t-clear').onclick = () => { cur?.term.clear(); cur?.term.focus(); };
-  $('#t-zo').onclick = () => set('termFont', Math.max(9, S.termFont - 1));
-  $('#t-zi').onclick = () => set('termFont', Math.min(28, S.termFont + 1));
+  for (const [id, , , run] of TOOLS) $('#' + id).onclick = run;
+  $('#t-more').onclick = e => menu(TOOLS.map(([, ic, title, run]) => ({label: title.replace(/ \(.*/, ''), icon: ic, run})), e.currentTarget);
+  $('#t-keys').addEventListener('mousedown', e => e.preventDefault()); // keep the focus, and so the phone's keyboard
+  $('#t-keys').onclick = e => { const k = e.target.closest('button')?.dataset.k; if (k && cur) press(k); };
   $('#t-tabs').addEventListener('click', e => {
     const t = e.target.closest('.tt'); if (!t) return;
     if (e.target.closest('.x')) close(tabs.get(t.dataset.id)); else focus(tabs.get(t.dataset.id));
@@ -106,7 +113,7 @@ function add(info) {
   $('#t-tabs').append(tab);
   const s = {id: info.id, cwd: info.cwd, term, fitter, box, tab, dead: false, q: [], sending: false, es: null, rt: 0};
   tabs.set(info.id, s);
-  term.onData(d => send(s, d));
+  term.onData(d => { if (ctrl && d.length === 1) { d = ctrlChar(d); setCtrl(false); } send(s, d); });
   term.onBinary(d => send(s, d));
   term.onTitleChange(t => { if (t) $('span', tab).textContent = t; tab.title = t || s.cwd; });
   term.onResize(({cols, rows}) => { clearTimeout(s.rt); s.rt = setTimeout(() => !s.dead && api(`/api/term/${s.id}/resize`, {method: 'POST', body: {cols, rows}}).catch(() => {}), 150); });
@@ -154,6 +161,15 @@ async function send(s, d) {
     catch (e) { if (e.status === 404) dead(s); else fail(e); s.q = []; }
   }
   s.sending = false;
+}
+
+// The key row for touch screens, whose keyboards have none of these keys.
+function setCtrl(v) { ctrl = v; const b = $('#t-keys [data-k="ctrl"]'); b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); }
+function press(k) {
+  if (k === 'ctrl') { setCtrl(!ctrl); cur.term.focus(); return; }
+  if (k === 'esc' || k === 'tab') setCtrl(false);
+  cur.term.input(k === 'esc' ? '\x1b' : k === 'tab' ? '\t' : ctrl ? '\x1b[1;5' + k : (cur.term.modes.applicationCursorKeysMode ? '\x1bO' : '\x1b[') + k);
+  setCtrl(false);
 }
 
 function focus(s) {
