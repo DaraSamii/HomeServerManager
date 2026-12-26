@@ -68,7 +68,9 @@ fi
 
 # 1. Users and port: keep what is installed unless told otherwise.
 OLD_PORT=""
+LINKS=""
 if [ -f "$CONF" ]; then
+	LINKS=$(sed -n 's/^LINKS=//p' "$CONF" | tail -n 1) # systemd uses the last line too
 	OLD_PORT=$(sed -n 's/^PORT=//p' "$CONF")
 	[ -n "$USERS" ] || USERS=$(sed -n 's/^USERS=//p' "$CONF")
 elif [ -f "$UNIT" ]; then # installed before the settings file existed: the values sit in the unit
@@ -128,6 +130,8 @@ $SUDO tee "$CONF" >/dev/null <<EOF
 # Change them with hsmctl (port N, users add|remove NAME). After editing by hand, run: hsmctl restart
 PORT=$PORT
 USERS=$USERS
+# Buttons on the dashboard and the sign-in page that open other pages: Name=https://address,Name 2=https://address2
+LINKS=$LINKS
 # The source folder, used by hsmctl update
 SRC=$PWD
 EOF
