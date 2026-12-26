@@ -25,6 +25,9 @@ const RANGES = [[300, '5 min'], [900, '15 min'], [3600, '1 hour']];
 const st = Object.assign({folded: [], hidden: []}, JSON.parse(localStorage.getItem('hsm.dash') || '{}'));
 const save = () => localStorage.setItem('hsm.dash', JSON.stringify(st));
 
+// Buttons that open other pages; main.js shows them below the sign-in form too. The server lets only http and https through.
+export const links = api('/api/links').then(ls => ls.map(l => `<a class="btn" href="${esc(l.url)}">${icon('external')}${esc(l.name)}</a>`).join('')).catch(() => '');
+
 let root, hist = [], now = null, top = null, timer = 0, live = false, charts = {}, failed = 0;
 
 export function init(el) {
@@ -39,6 +42,7 @@ export function init(el) {
       <div class="seg" id="d-range">${RANGES.map(([s, l]) => `<button data-s="${s}">${l}</button>`).join('')}</div>
       <button class="btn" id="d-cust">${icon('sliders')}Customize</button>
     </header>
+    <nav class="links" id="d-links" aria-label="Other pages on this server"></nav>
     <div class="dash-grid">${CARDS.map(card).join('')}</div>
   </div>`;
 
@@ -62,6 +66,7 @@ export function init(el) {
   on('settings', k => { if (['theme', 'accent', 'tempUnit', '*'].includes(k)) { drawCharts(); render(); } if (k === 'hideVirtual') render(); if (k === 'dashRange') layout(); });
   document.addEventListener('visibilitychange', () => { if (live && !document.hidden) poll(); });
   layout();
+  links.then(h => { $('#d-links').innerHTML = h; });
 }
 
 export function show() { live = true; poll(); }

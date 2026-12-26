@@ -41,6 +41,14 @@ type Front struct {
 	Backend func(user string) (http.Handler, error)
 	// Network reads the firewall, ports, links and VPN. The front answers it itself because ufw and wg need root.
 	Network func() metrics.Network
+	// Links are the buttons that open other pages. Everyone who can open the sign-in page can read them.
+	Links []Link
+}
+
+// Link is one button on the dashboard and below the sign-in form.
+type Link struct {
+	Name string `json:"name"`
+	URL  string `json:"url"`
 }
 
 // New builds the front: access log, LAN and host guards, security headers, sign-in, the static UI, and every other
@@ -56,6 +64,8 @@ func New(f Front) http.Handler {
 			}
 		})
 	}
+	// No session: the sign-in form shows the links too.
+	mux.HandleFunc("GET /api/links", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, f.Links) })
 	mux.Handle("/api/", forward(f))
 	mux.Handle("/", http.FileServerFS(f.UI))
 	return logRequests(auth.LocalOnly(auth.KnownHost(f.Hosts, secure(mux))))

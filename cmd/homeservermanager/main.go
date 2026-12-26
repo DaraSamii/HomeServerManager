@@ -78,6 +78,7 @@ func serveCmd(args []string) error {
 	proxy := fs.Bool("proxy", false, "a reverse proxy on this machine forwards to -addr: take the client address from its X-Forwarded-For")
 	extra := fs.String("hosts", "", "comma-separated extra host names to answer to, such as the proxy's public name")
 	probe := fs.String("probe", "1.1.1.1:443,9.9.9.9:443", "outside addresses to connect to once a minute to see if the internet works; empty turns it off")
+	links := fs.String("links", os.Getenv("LINKS"), "buttons on the dashboard and the sign-in page that open other pages: Name=URL, separated by commas; the default is $LINKS")
 	fs.Parse(args)
 
 	if *logFile != "" {
@@ -113,7 +114,7 @@ func serveCmd(args []string) error {
 		certs = append(certs, metrics.CertTarget{Name: "This dashboard", Addr: net.JoinHostPort(h, port)})
 	}
 	watch := metrics.NewWatcher(*state, certs, list(*probe))
-	return serve(*addr, *service, *state, root, *proxy, append(hostNames(), public...), accts, watch)
+	return serve(*addr, *service, *state, root, *proxy, append(hostNames(), public...), accts, watch, parseLinks(*links))
 }
 
 func isLoopback(host string) bool {
@@ -121,7 +122,7 @@ func isLoopback(host string) bool {
 	return host == "localhost" || (ip != nil && ip.IsLoopback())
 }
 
-func serve(addr, service, state string, root, proxy bool, hosts []string, accts map[string]account, watch *metrics.Watcher) error {
+func serve(addr, service, state string, root, proxy bool, hosts []string, accts map[string]account, watch *metrics.Watcher, links []server.Link) error {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		return err
@@ -155,7 +156,7 @@ func serve(addr, service, state string, root, proxy bool, hosts []string, accts 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM) // systemd stops with SIGTERM
 	defer stop()
 	h := server.New(server.Front{UI: web.Static(), Sessions: auth.NewSessions(7 * 24 * time.Hour),
-		Cookie: "hsm_" + port, Hosts: hosts, Check: check, Backend: ws.get, Network: watch.Read})
+		Cookie: "hsm_" + port, Hosts: hosts, Check: check, Backend: ws.get, Network: watch.Read, Links: links})
 	if proxy {
 		h = auth.FromProxy(h)
 	}

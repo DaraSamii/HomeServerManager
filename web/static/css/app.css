@@ -37,7 +37,7 @@
 .toolbar{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .toolbar .search .input{width:260px}
 
-.overlay{position:fixed;inset:0;z-index:80;display:grid;place-items:center;background:rgba(0,0,0,.3);
+.overlay{position:fixed;inset:0;z-index:80;display:grid;place-items:center;overflow:auto;background:rgba(0,0,0,.3);
   -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);animation:fadein var(--t3) var(--ease)}
 .lockcard{max-width:440px;align-items:center;text-align:center;padding:32px 30px;gap:12px}
 .lockic{width:72px;height:72px;border-radius:22px;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,var(--accent),color-mix(in srgb,var(--accent) 55%,#000))}
@@ -68,7 +68,11 @@
 .live i{width:8px;height:8px;border-radius:50%;background:var(--good);box-shadow:0 0 0 0 var(--good);animation:pulse 2s infinite}
 .live.off i{background:var(--critical);animation:none}
 @keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--good) 60%,transparent)}70%{box-shadow:0 0 0 8px transparent}100%{box-shadow:0 0 0 0 transparent}}
-.dash-h .seg,.dash-h .btn{background:rgb(var(--panel-rgb)/calc(var(--panel-a) * .8));-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+.links{display:flex;flex-wrap:wrap;gap:8px;padding:0 4px 14px}
+.links:empty{display:none}
+.links .btn{color:inherit;text-decoration:none}
+.lockcard .links{justify-content:center;padding:4px 0 0}
+.dash-h .seg,.dash-h .btn,.links .btn{background:rgb(var(--panel-rgb)/calc(var(--panel-a) * .8));-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
 
 .dash-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px;grid-auto-flow:dense;align-items:stretch}
 .r2{grid-row:span 2}
@@ -513,6 +517,8 @@ td.heat{background:linear-gradient(to left,color-mix(in srgb,var(--accent) calc(
 }
 @media (max-height:500px){
   .chips4{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .lockcard{padding:14px 30px;gap:8px}
+  .lockic{display:none}
 }
 /* The pane and the places list are hidden at this width. */
 @media (max-width:1000px){#f-panebtn,.opt[data-row=filesPane]{display:none}#f-placesbtn{display:inline-flex}}

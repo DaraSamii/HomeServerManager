@@ -203,6 +203,7 @@ Dashboard
 - `WS  /api/ws/metrics` (server pushes a snapshot every 2 s; client can send `{"subscribe":[...]}` to cut payload on phones)
 - `GET /api/services` (systemd unit list)
 - `GET /api/processes` -> `{summary, procs, uid}` (built; the server sorts nothing, the UI sorts and filters)
+- `GET /api/links` -> `[{name, url}]` (built, no session necessary, answered by the front). These are the buttons on the dashboard and below the sign-in form, from `LINKS` in the settings file.
 - `GET /api/network` -> `{now, firewall, ports, links, vpn, gateways, dns, bypasses, certs, internet, use, devices, blocked, blockedErr, changes}` (built; the fields from `certs` on come from the watcher in `internal/metrics/watch.go`, which samples every minute and keeps its history in `network.json` in the state folder; each port has `reach`, who the firewall lets in; each VPN peer has `name`, from its profile file; read-only, answered by the root front process, not the worker)
 - `POST /api/processes/{pid}/signal` {signal: TERM|KILL|STOP|CONT|HUP|INT} and `POST /api/processes/{pid}/nice` {nice: -20..19} (built; refuse pid <= 1, the server itself and other users' processes)
 

@@ -90,6 +90,7 @@ $('#login').addEventListener('submit', async e => {
     f.password.select();
   } finally { f.querySelector('button').disabled = false; }
 });
+dash.links.then(h => { $('#login-links').innerHTML = h; });
 on('open-term', () => { location.hash = '#term'; });
 
 const tick = () => { $('#clock').textContent = new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}); };

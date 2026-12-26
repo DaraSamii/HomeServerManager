@@ -84,13 +84,21 @@ The server makes its own certificate, so the browser shows a warning. Check the 
 | What | Where |
 |---|---|
 | Program | `/usr/local/bin/homeservermanager`, `/usr/local/bin/hsmctl` |
-| Settings (`PORT`, `USERS`, `SRC`) | `/etc/homeservermanager/homeservermanager.conf` |
+| Settings (`PORT`, `USERS`, `LINKS`, `SRC`) | `/etc/homeservermanager/homeservermanager.conf` |
 | PAM config | `/etc/pam.d/homeservermanager` |
 | Log (rotated weekly, 8 kept) | `/var/log/homeservermanager/homeservermanager.log`, also `journalctl -u homeservermanager` |
 | Certificate | `/var/lib/homeservermanager/` |
 | Network history | `/var/lib/homeservermanager/network.json` |
 
 After you edit the settings file by hand, run `hsmctl restart`.
+
+To show buttons that open other pages, for example your router, on the dashboard and below the sign-in form, set `LINKS`:
+
+```
+LINKS=Router=http://192.168.1.1,Smart home=https://home.example:8123
+```
+
+Only `http` and `https` addresses are permitted. Write a comma in an address as `%2C`. The server ignores an incorrect entry and writes it to the log. Everyone who can open the sign-in page can read these names and addresses, so do not put a password or a token in them.
 
 The log records sign-ins, failed sign-ins, sign-outs, requests and helper processes:
 

@@ -33,7 +33,8 @@ func newTest(t *testing.T) (*httptest.Server, *metrics.Procs) {
 	srv := httptest.NewServer(New(Front{UI: ui, Sessions: testSessions, Cookie: testCookie,
 		Check:   func(user, pw, ip string) error { return errors.New("no sign-in in this test") },
 		Backend: func(string) (http.Handler, error) { return api, nil },
-		Network: func() metrics.Network { return metrics.Network{DNS: []string{"192.0.2.1"}} }}))
+		Network: func() metrics.Network { return metrics.Network{DNS: []string{"192.0.2.1"}} },
+		Links:   []Link{{Name: "Router", URL: "http://192.0.2.1"}}}))
 	t.Cleanup(srv.Close)
 	return srv, p
 }
@@ -78,6 +79,18 @@ func TestNetworkNeedsSession(t *testing.T) {
 	res = get(srv, "/api/network")
 	if err := json.NewDecoder(res.Body).Decode(&out); err != nil || res.StatusCode != 200 || len(out.DNS) != 1 {
 		t.Fatalf("signed in: %d %v %+v", res.StatusCode, err, out)
+	}
+}
+
+func TestLinksWithoutSession(t *testing.T) {
+	srv, _ := newTest(t)
+	res, err := http.Get(srv.URL + "/api/links")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []Link
+	if err := json.NewDecoder(res.Body).Decode(&out); err != nil || res.StatusCode != 200 || len(out) != 1 || out[0].Name != "Router" {
+		t.Fatalf("%d %v %+v", res.StatusCode, err, out)
 	}
 }
 
