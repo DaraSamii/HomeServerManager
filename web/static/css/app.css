@@ -417,7 +417,7 @@ td.heat{background:linear-gradient(to left,color-mix(in srgb,var(--accent) calc(
 .sumc>.faint{color:var(--text-2)}
 /* The main facts of a row: a second line, or lined-up columns if the card is wide enough. Phones leave them to the hover card. */
 .netp .card-b{container-type:inline-size}
-.nrow{row-gap:0}
+.nrow{row-gap:0;flex:none} /* a long list scrolls; its rows must not shrink */
 .nrow>:is(.nic,.nst,.nbars){grid-row:1/span 2}
 .nrow>.nst{grid-column:-2}
 .nrow>.nic+.ell{grid-column:2}
@@ -433,7 +433,7 @@ td.heat{background:linear-gradient(to left,color-mix(in srgb,var(--accent) calc(
 }
 @media (min-width:641px){@container (min-width:540px){
   .ntab .nrow{grid-template-columns:26px minmax(0,1.3fr) repeat(var(--n),minmax(0,1fr)) 104px}
-  #n-home .ntab .nrow{grid-template-columns:26px minmax(0,1.2fr) minmax(0,.9fr) minmax(0,1.3fr) minmax(0,.95fr) 104px} /* a hardware address is long */
+  #n-home .ntab .nrow{grid-template-columns:26px minmax(0,1.1fr) minmax(0,.85fr) minmax(0,1.25fr) minmax(0,1.15fr) 104px} /* hardware addresses and 12-hour times are long */
   .ntab .nrow>*{grid-row:1!important}
   .ntab .nmore{display:contents}
   .ntab .nmore>.ell{display:block;color:var(--text-2);font-size:var(--fs-xs)}
