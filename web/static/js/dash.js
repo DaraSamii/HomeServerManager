@@ -40,9 +40,9 @@ export function init(el) {
       <span class="sp"></span>
       <span class="live" id="d-live" title="Updates every ${S.dashRefresh} s"><i></i><span>Live</span></span>
       <div class="seg" id="d-range">${RANGES.map(([s, l]) => `<button data-s="${s}">${l}</button>`).join('')}</div>
+      <nav class="links" id="d-links" aria-label="Other pages on this server"></nav>
       <button class="btn" id="d-cust">${icon('sliders')}Customize</button>
     </header>
-    <nav class="links" id="d-links" aria-label="Other pages on this server"></nav>
     <div class="dash-grid">${CARDS.map(card).join('')}</div>
   </div>`;
 
