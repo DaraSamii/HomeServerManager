@@ -70,7 +70,7 @@ fi
 OLD_PORT=""
 LINKS=""
 if [ -f "$CONF" ]; then
-	LINKS=$(sed -n 's/^LINKS=//p' "$CONF")
+	LINKS=$(sed -n 's/^LINKS=//p' "$CONF" | tail -n 1) # systemd uses the last line too
 	OLD_PORT=$(sed -n 's/^PORT=//p' "$CONF")
 	[ -n "$USERS" ] || USERS=$(sed -n 's/^USERS=//p' "$CONF")
 elif [ -f "$UNIT" ]; then # installed before the settings file existed: the values sit in the unit

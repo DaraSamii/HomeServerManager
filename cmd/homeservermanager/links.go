@@ -19,8 +19,8 @@ func parseLinks(s string) []server.Link {
 		name, addr, _ := strings.Cut(e, "=")
 		name, addr = strings.TrimSpace(name), strings.TrimSpace(addr)
 		u, err := url.Parse(addr)
-		if name == "" || err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			log.Printf("links: ignored %q: write Name=https://address", e)
+		if name == "" || err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil {
+			log.Printf("links: ignored %q: write Name=https://address, without a password", name) // the address can contain a password
 			continue
 		}
 		links = append(links, server.Link{Name: name, URL: addr})
