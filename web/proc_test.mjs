@@ -7,7 +7,7 @@ globalThis.localStorage = {getItem: k => store[k] ?? null, setItem: (k, v) => { 
 globalThis.matchMedia = () => ({matches: false, addEventListener() {}});
 globalThis.addEventListener = () => {};
 const {treeRows} = await import('./static/js/proc.js');
-const {netName} = await import('./static/js/dash.js');
+const {netName, diskP, fullest} = await import('./static/js/dash.js');
 
 test('treeRows: order, depth, guide colours and groups', () => {
   // 1 ─┬ 2 ─ 4
@@ -81,4 +81,11 @@ test('network page: changes read as sentences', () => {
   const t = (kind, key, name, on, look) => changeText({kind, key, name, on}, look)[0];
   assert.deepEqual([t('port', 'tcp 8080', 'web', true), t('port', 'udp 53', '', false), t('vpn', 'AAAA', 'demo', false), t('device', '02:00', '192.0.2.7', true, () => 'phone'), t('firewall', 'on', '', false)],
     ['Port 8080 opened', 'Port 53 (UDP) closed', 'VPN device demo removed', 'New at home: phone', 'Firewall turned off']);
+});
+
+test('diskP and fullest: reserved blocks count as neither used nor free, and the fullest disks come first', () => {
+  const d = (mount, used, free) => ({mount, used, free, total: 100});
+  assert.equal(diskP(d('/', 95, 0)), 100);
+  assert.equal(diskP(undefined), 0);
+  assert.deepEqual(fullest([d('/', 10, 85), d('/a', 1, 94), d('/b', 2, 93), d('/home', 94, 1)]).map(x => x.mount), ['/home', '/', '/b']);
 });
