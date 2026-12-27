@@ -170,6 +170,13 @@ func TestFilesRoutes(t *testing.T) {
 		t.Errorf("slash in name: %d want 400", c)
 	}
 
+	if c := js("/api/files/mkdir", `{"dir":"","name":"big","x":"`+strings.Repeat("a", 100<<10)+`"}`); c != 200 {
+		t.Errorf("100 KiB body: %d want 200", c)
+	}
+	if c := js("/api/login", `{"user":"`+strings.Repeat("a", 100<<10)+`"}`); c != 400 {
+		t.Errorf("100 KiB sign-in: %d want 400", c)
+	}
+
 	req, _ := http.NewRequest("PUT", srv.URL+"/api/files/upload?dir=docs&name=a.html", strings.NewReader("<script>x</script>"))
 	req.Header.Set("Origin", host)
 	req.Header.Set("Content-Type", "application/octet-stream")

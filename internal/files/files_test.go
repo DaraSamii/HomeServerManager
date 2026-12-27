@@ -196,6 +196,7 @@ func TestSave(t *testing.T) {
 	f, home := setup(t)
 	p := filepath.Join(home, "notes.txt")
 	os.WriteFile(p, []byte("old"), 0o600)
+	os.Chmod(p, 0o666) // more than the usual umask allows
 	fi, _ := os.Stat(p)
 	mt, err := f.Save("notes.txt", fi.ModTime().UnixMilli(), strings.NewReader("new text"))
 	if err != nil {
@@ -203,7 +204,7 @@ func TestSave(t *testing.T) {
 	}
 	b, _ := os.ReadFile(p)
 	fi, _ = os.Stat(p)
-	if string(b) != "new text" || fi.Mode().Perm() != 0o600 || fi.ModTime().UnixMilli() != mt {
+	if string(b) != "new text" || fi.Mode().Perm() != 0o666 || fi.ModTime().UnixMilli() != mt {
 		t.Errorf("after save: %q mode %v mtime %d want %d", b, fi.Mode().Perm(), fi.ModTime().UnixMilli(), mt)
 	}
 	if _, err := f.Save("notes.txt", mt-5000, strings.NewReader("stale")); !errors.Is(err, ErrChanged) {

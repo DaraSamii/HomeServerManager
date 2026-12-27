@@ -65,3 +65,15 @@ func TestLimit(t *testing.T) {
 		t.Error("session limit not enforced")
 	}
 }
+
+func TestListOrder(t *testing.T) {
+	m := NewManager("/bin/sh")
+	for _, n := range []int64{5, 3, 1, 4, 2} {
+		m.all[string(rune('a'+n))] = &Session{Info: Info{Started: n}}
+	}
+	for i, s := range m.List() {
+		if s.Started != int64(i+1) {
+			t.Fatalf("place %d has the session started at %d", i, s.Started)
+		}
+	}
+}

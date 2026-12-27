@@ -131,7 +131,11 @@ func secure(next http.Handler) http.Handler {
 			if r.Method == http.MethodPut && (r.URL.Path == "/api/files/upload" || r.URL.Path == "/api/files/save" || r.URL.Path == "/api/wallpaper") {
 				want = "application/octet-stream" // a raw file body; upload size is limited by the disk, save and wallpaper by their handlers
 			} else {
-				r.Body = http.MaxBytesReader(w, r.Body, 64<<10) // room for a terminal paste or a long path list
+				limit := int64(4 << 20) // room for a terminal paste or a long path list
+				if r.URL.Path == "/api/login" {
+					limit = 64 << 10 // anyone can send this one
+				}
+				r.Body = http.MaxBytesReader(w, r.Body, limit)
 			}
 			if r.Header.Get("Content-Type") != want {
 				writeJSON(w, 415, map[string]string{"error": "content-type must be " + want})
