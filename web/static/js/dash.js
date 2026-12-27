@@ -254,7 +254,8 @@ function render() {
     <a class="more" data-go="#proc">Open Processes ${icon('fwd')}</a>` : '';
 }
 
-const cpuCrit = () => now.temps.find(t => group(t.chip)[0] === 'CPU' && t.c === now.cpuTemp)?.crit;
+// without a CPU sensor, cpuTemp is the hottest reading of all
+const cpuCrit = () => { const at = now.temps.filter(t => t.c === now.cpuTemp); return (at.find(t => group(t.chip)[0] === 'CPU') ?? at[0])?.crit; };
 const tempLevel = (c, crit) => crit ? level(c, crit - 15, crit - 5) : level(c, 80, 95);
 // heat: the status colour blended by temperature, so it reaches pure warning/critical exactly where tempLevel does (30 °C is cool).
 const heat = t => {
@@ -263,7 +264,7 @@ const heat = t => {
   return `color-mix(in oklab, var(--critical) ${Math.round(Math.min(1, (t.c - warn) / (crit - warn)) * 100)}%, var(--warning))`;
 };
 const heatPos = t => Math.min(1, Math.max(.03, t.c / (t.crit || 100)));
-const GROUPS = [[/^(coretemp|k10temp|zenpower|cpu_thermal)/, 'CPU', 'cpu'], [/^(nvme|drivetemp)/, 'Storage', 'disk'], [/^(amdgpu|nouveau|radeon|i915|xe)/, 'GPU', 'chart'],
+const GROUPS = [[/^(coretemp|k10temp|zenpower|cpu_thermal|soc_thermal)/, 'CPU', 'cpu'], [/^(nvme|drivetemp)/, 'Storage', 'disk'], [/^(amdgpu|nouveau|radeon|i915|xe)/, 'GPU', 'chart'],
   [/^(iwlwifi|ath|mt7|rtw)/, 'Wi-Fi', 'net'], [/^(acpitz|pch_|thinkpad|dell|asus|it87|nct)/, 'Motherboard', 'host']];
 const rank = chip => { const i = GROUPS.findIndex(([re]) => re.test(chip)); return i < 0 ? GROUPS.length : i; };
 // Plain names for the labels drivers report. The backend numbers unlabelled inputs ("1"); those show the device instead.

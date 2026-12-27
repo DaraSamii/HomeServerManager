@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -156,3 +157,23 @@ func TestSignalEndToEnd(t *testing.T) {
 }
 
 func itoa(n int) string { b, _ := json.Marshal(n); return string(b) }
+
+func TestProcessesCPUFromCollector(t *testing.T) {
+	root := t.TempDir()
+	w := func(s string) { os.WriteFile(filepath.Join(root, "stat"), []byte(s), 0o644) }
+	c := metrics.NewCollector(root, root, root)
+	w("cpu 100 0 100 800 0 0 0 0 0 0\n")
+	c.Sample(time.Now())
+	w("cpu 150 0 150 900 0 0 0 0 0 0\n") // +100 busy, +100 idle: 50 %
+	c.Sample(time.Now().Add(time.Second))
+	api := API(Deps{Procs: metrics.NewProcs(root, 0), Sys: metrics.NewSysReader(root), Dash: c})
+	for range 2 { // a second request right after the first must not change the value
+		rec := httptest.NewRecorder()
+		api.ServeHTTP(rec, httptest.NewRequest("GET", "/api/processes", nil))
+		var out struct{ Summary metrics.Summary }
+		json.Unmarshal(rec.Body.Bytes(), &out)
+		if out.Summary.CPU < 49.9 || out.Summary.CPU > 50.1 {
+			t.Errorf("cpu %v want 50", out.Summary.CPU)
+		}
+	}
+}
