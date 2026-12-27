@@ -44,6 +44,8 @@ const stamp = t => new Date(t * 1000).toLocaleString([], {day: 'numeric', month:
 const span = s => s < 60 ? 'under a minute' : dur(s);
 const uniq = a => [...new Set(a)];
 
+// holder is the device that has an address now: the router can give the address of a device that left to another one.
+export const holder = (devices, ip) => devices.filter(d => d.ip === ip).sort((a, b) => b.last - a.last)[0];
 const portList = s => ['tcp', 'udp'].map(t => [t, uniq(s.ports.filter(p => p.proto === t).map(p => p.port)).sort((a, b) => a - b).join(', ')]).filter(x => x[1]).map(([t, l]) => `${l} (${t.toUpperCase()})`).join(', ');
 
 // what says which service holds a port. A signed-in user can give a program any name, so theirs get no known name.
@@ -265,7 +267,7 @@ function render() {
   const devName = d => d.router ? 'Router' : d.name || d.ip, here = d => now - d.last < 900, fresh = d => now - d.first < 7 * 86400;
   const devs = [...devices].sort((a, b) => here(b) - here(a) || fresh(b) - fresh(a) || devName(a).localeCompare(devName(b), undefined, {numeric: true}));
   const dev = d => row(note('dev ' + d.mac, devName(d), here(d) ? 'On the home network now.' : `Last seen ${dur(now - d.last)} ago.`, [['Address', d.ip], ['Name', d.router && d.name], ['Hardware', d.mac], ['First seen', d.first ? stamp(d.first) : 'Already here when this page began to watch'], ['Last seen', stamp(d.last)],
-    ['VPN device', peers.filter(p => p.endpoint.replace(/:\d+$/, '') === d.ip).map(peerName).join(', ')], ['Turned away', blocked.filter(b => b.from === d.ip).map(b => `${b.count}× in 24 hours (${b.ports.join(', ')})`).join('')],
+    ['VPN device', peers.filter(p => p.endpoint.replace(/:\d+$/, '') === d.ip && holder(devices, d.ip) === d).map(peerName).join(', ')], ['Turned away', blocked.filter(b => b.from === d.ip && holder(devices, d.ip) === d).map(b => `${b.count}× in 24 hours (${b.ports.join(', ')})`).join('')],
     ['Note', /^.[26ae]/i.test(d.mac) && 'Uses a made-up hardware address, as phones do. It can come back as a new device.']]),
   d.router ? 'net' : 'lan', here(d) ? 's1' : '', devName(d), (fresh(d) ? '<span class="badge">New</span>' : '') + (here(d) ? dot('good', 'Here') : dot('text-3', dur(now - d.last) + ' ago')), here(d) ? '' : 'off', [d.ip, d.mac, d.first && stamp(d.first)]);
   const seen = devs.filter(d => here(d) || fresh(d)), away = devs.filter(d => !seen.includes(d));
@@ -289,7 +291,7 @@ function render() {
     group(note('from ' + w, w ? who(w) : 'Other rules', w ? 'What the rules say about connections from here.' : 'Rules this page does not put into words.', [['Allowed', l.filter(r => r.ok).map(r => r.target).join(', ')], ['Blocked', l.filter(r => !r.ok).map(r => r.target).join(', ')]]), WHO[w]?.[2] ?? (w ? 'user' : 'set'), WHO[w]?.[1] ?? (w ? 's3' : ''), w ? who(w) : 'Other rules', l.map(rule).join(''))).join('')}</div>`
     : fw.state === 'active' ? none('No rules: only the default applies') : fw.state === 'inactive' ? none('The firewall is off, so it blocks nothing') : '')
     + (blocked.length ? fold('n-blocked', `${tries >= 5000 ? 'The last ' : ''}${tries} blocked ${tries === 1 ? 'try' : 'tries'} from ${blocked.length} address${blocked.length === 1 ? '' : 'es'} in 24 hours`, blocked.slice(0, 30).map(b =>
-      row(note('blk ' + b.from, devices.find(d => d.ip === b.from)?.name || b.from, '', [['From', WHO[b.who] && b.who !== 'anyone' ? who(b.who) : 'Another network'], ['Address', b.from], ['Tries', String(b.count)], ['Tried', b.ports.join(', ')], ['Last try', stamp(b.last)]]),
-        WHO[b.who]?.[2] ?? 'public', WHO[b.who]?.[1], devices.find(d => d.ip === b.from)?.name || b.from, `${b.count}×`, '', [b.ports.join(', '), stamp(b.last)])).join('')) : ''));
+      row(note('blk ' + b.from, holder(devices, b.from)?.name || b.from, '', [['From', WHO[b.who] && b.who !== 'anyone' ? who(b.who) : 'Another network'], ['Address', b.from], ['Tries', String(b.count)], ['Tried', b.ports.join(', ')], ['Last try', stamp(b.last)]]),
+        WHO[b.who]?.[2] ?? 'public', WHO[b.who]?.[1], holder(devices, b.from)?.name || b.from, `${b.count}×`, '', [b.ports.join(', '), stamp(b.last)])).join('')) : ''));
   if (last) tip($(`.netp [data-k="${CSS.escape(last)}"]`));
 }

@@ -103,14 +103,16 @@ func TestWatcherDevices(t *testing.T) {
 }
 
 func TestParseBlocked(t *testing.T) {
-	zs := []zone{{who: "anyone"}, {who: "home", from: []source{{net: netip.MustParsePrefix("192.0.2.0/24")}}}, {who: "vpn"}}
+	zs := []zone{{who: "anyone"}, {who: "home", from: []source{{dev: "eth0", net: netip.MustParsePrefix("192.0.2.0/24")}}}, {who: "vpn"}}
 	got := parseBlocked(`1000.5 host kernel: [UFW BLOCK] IN=eth0 OUT= MAC=02 SRC=203.0.113.9 DST=192.0.2.10 LEN=40 PROTO=TCP SPT=5 DPT=23 SYN
 1001.5 host kernel: [UFW BLOCK] IN=eth0 OUT= MAC=02 SRC=203.0.113.9 DST=192.0.2.10 LEN=40 PROTO=TCP SPT=5 DPT=23 SYN
 1002.5 host kernel: [UFW BLOCK] IN=eth0 OUT= MAC=02 SRC=192.0.2.7 DST=192.0.2.10 LEN=40 PROTO=UDP SPT=5 DPT=9
 1003.5 host kernel: [UFW BLOCK] IN=eth0 OUT= MAC=02 SRC=192.0.2.7 DST=224.0.0.251 LEN=40 PROTO=UDP SPT=5 DPT=5353
+1004.5 host kernel: [UFW BLOCK] IN=eth0 OUT= MAC=02 SRC=fe80::1 DST=fe80::2 LEN=40 PROTO=TCP SPT=5 DPT=80
+1005.5 host kernel: [UFW BLOCK] IN=eth1 OUT= MAC=02 SRC=fe80::9 DST=fe80::2 LEN=40 PROTO=TCP SPT=5 DPT=80
 -- Boot 0123 --
 `, zs)
-	want := []Attempt{{"203.0.113.9", "anyone", 2, []string{"tcp 23"}, 1001}, {"192.0.2.7", "home", 1, []string{"udp 9"}, 1002}}
+	want := []Attempt{{"203.0.113.9", "anyone", 2, []string{"tcp 23"}, 1001}, {"192.0.2.7", "home", 1, []string{"udp 9"}, 1002}, {"fe80::1", "home", 1, []string{"tcp 80"}, 1004}, {"fe80::9", "anyone", 1, []string{"tcp 80"}, 1005}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v", got)
 	}

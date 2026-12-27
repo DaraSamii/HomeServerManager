@@ -66,7 +66,7 @@ export function init(el) {
     toggle('folded', h.parentElement.dataset.id);
   });
   $('.dash-grid', el).addEventListener('click', e => { const a = e.target.closest('[data-go]'); if (a) location.hash = a.dataset.go; });
-  on('settings', k => { if (['theme', 'accent', 'tempUnit', '*'].includes(k)) { drawCharts(); render(); } if (k === 'hideVirtual') render(); if (k === 'dashRange') layout(); });
+  on('settings', k => { if (['theme', 'accent', 'tempUnit', '*'].includes(k)) { drawCharts(); render(); } if (k === 'hideVirtual') render(); if (k === 'dashRefresh' || k === '*') $('#d-live').title = `Updates every ${S.dashRefresh} s`; if (k === 'dashRange') layout(); });
   document.addEventListener('visibilitychange', () => { if (live && !document.hidden) poll(); });
   layout();
   links.then(h => { $('#d-links').innerHTML = h; });
@@ -150,7 +150,7 @@ function render() {
   $('#d-stats', root).innerHTML = [
     ['clock', 'Up', dur(h.uptime), 'Booted ' + date(h.boot * 1000)],
     ['cpu', 'Load', n.load[0].toFixed(2), `1, 5, 15 min: ${n.load.map(x => x.toFixed(2)).join(', ')}`],
-    ['proc', 'Tasks', n.tasks[1], `${n.tasks[0]} running of ${n.tasks[1]} threads`],
+    ['proc', 'Threads', n.tasks[1], `${n.tasks[0]} running of ${n.tasks[1]} threads`],
   ].map(([ic, l, v, t]) => `<div class="hs" title="${esc(t)}">${icon(ic)}<span class="faint">${l}</span><b class="tnum">${esc(v)}</b></div>`).join('');
 
   // Overview: one donut per resource, legend beneath with values.
@@ -254,7 +254,7 @@ function render() {
     <a class="more" data-go="#proc">Open Processes ${icon('fwd')}</a>` : '';
 }
 
-const cpuCrit = () => now.temps.find(t => t.c === now.cpuTemp && t.crit)?.crit;
+const cpuCrit = () => now.temps.find(t => group(t.chip)[0] === 'CPU' && t.c === now.cpuTemp)?.crit;
 const tempLevel = (c, crit) => crit ? level(c, crit - 15, crit - 5) : level(c, 80, 95);
 // heat: the status colour blended by temperature, so it reaches pure warning/critical exactly where tempLevel does (30 °C is cool).
 const heat = t => {

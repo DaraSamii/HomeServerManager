@@ -6,7 +6,6 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"sync"
 )
 
 // Summary is the header strip of the Processes tab.
@@ -19,52 +18,25 @@ type Summary struct {
 	Cores    int        `json:"cores"`
 }
 
-// SysReader computes the system-wide CPU percent from /proc/stat deltas.
-type SysReader struct {
-	root      string
-	mu        sync.Mutex
-	busy, tot uint64
-	have      bool
-}
+// SysReader reads the numbers that need no earlier sample. The CPU percent comes from Collector, which samples at a fixed pace.
+type SysReader struct{ root string }
 
 func NewSysReader(root string) *SysReader { return &SysReader{root: root} }
 
-// Read returns the summary; CPU is 0 on the first call (no previous sample).
+// Read returns the summary without the CPU percent.
 func (s *SysReader) Read(procs int) Summary {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	sum := Summary{Procs: procs, Cores: runtime.NumCPU()}
 
 	if b, err := os.ReadFile(filepath.Join(s.root, "stat")); err == nil {
-		line, rest, _ := strings.Cut(string(b), "\n")
 		// Count cpuN lines: runtime.NumCPU only sees the CPUs this process may run on.
 		n := 0
-		for _, l := range strings.Split(rest, "\n") {
-			if strings.HasPrefix(l, "cpu") {
+		for _, l := range strings.Split(string(b), "\n") {
+			if strings.HasPrefix(l, "cpu") && !strings.HasPrefix(l, "cpu ") {
 				n++
 			}
 		}
 		if n > 0 {
 			sum.Cores = n
-		}
-		f := strings.Fields(line)
-		if len(f) > 5 && f[0] == "cpu" {
-			var tot, idle uint64
-			for i, v := range f[1:] {
-				n, _ := strconv.ParseUint(v, 10, 64)
-				if i >= 8 { // guest columns left out on the understanding that user/nice already count them; not checked in the kernel source
-					break
-				}
-				tot += n
-				if i == 3 || i == 4 { // idle, iowait
-					idle += n
-				}
-			}
-			busy := tot - idle
-			if s.have && tot > s.tot {
-				sum.CPU = float64(busy-s.busy) / float64(tot-s.tot) * 100
-			}
-			s.busy, s.tot, s.have = busy, tot, true
 		}
 	}
 
