@@ -163,7 +163,7 @@ function render() {
 
 function details() {
   const d = $('#p-det'), p = procOf(sel);
-  if (p && document.activeElement?.id === 'p-nice' && d.dataset.pid === String(p.pid)) return; // a rebuild would drop the number being typed
+  if (p && ['p-nice', 'p-setnice'].includes(document.activeElement?.id) && d.dataset.pid === String(p.pid)) return; // a rebuild would drop the number being typed
   d.dataset.pid = p?.pid ?? '';
   if (!p) { d.innerHTML = `<span class="faint">${icon('info')} Select a process to send it a signal or change its priority. Right-click for more. Del terminates, Shift+Del kills.</span>`; return; }
   const dis = p.own ? '' : 'disabled title="Only your own processes"';
