@@ -385,7 +385,9 @@ func (f *Files) Save(p string, mtime int64, body io.Reader) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	_, err = io.Copy(out, body)
+	if err = out.Chmod(fi.Mode().Perm()); err == nil { // the umask took bits away
+		_, err = io.Copy(out, body)
+	}
 	if err == nil {
 		err = out.Sync()
 	}

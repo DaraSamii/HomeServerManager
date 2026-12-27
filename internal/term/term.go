@@ -3,10 +3,12 @@
 package term
 
 import (
+	"cmp"
 	"crypto/rand"
 	"errors"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"sync"
 	"syscall"
@@ -220,6 +222,7 @@ func (m *Manager) List() []Info {
 	for _, s := range m.all {
 		out = append(out, s.Info)
 	}
+	slices.SortFunc(out, func(a, b Info) int { return cmp.Compare(a.Started, b.Started) }) // a map has no order
 	return out
 }
 
