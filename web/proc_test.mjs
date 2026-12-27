@@ -7,7 +7,7 @@ globalThis.localStorage = {getItem: k => store[k] ?? null, setItem: (k, v) => { 
 globalThis.matchMedia = () => ({matches: false, addEventListener() {}});
 globalThis.addEventListener = () => {};
 const {treeRows} = await import('./static/js/proc.js');
-const {netName} = await import('./static/js/dash.js');
+const {netName, diskP, fullest} = await import('./static/js/dash.js');
 
 test('treeRows: order, depth, guide colours and groups', () => {
   // 1 ─┬ 2 ─ 4
@@ -27,7 +27,7 @@ test('treeRows: order, depth, guide colours and groups', () => {
   ]);
 });
 
-const {ctrlChar, bufferText} = await import('./static/js/core.js');
+const {ctrlChar, bufferText, bytes} = await import('./static/js/core.js');
 
 test('ctrlChar: the control codes a terminal expects', () => {
   assert.deepEqual(['c', 'C', '[', ' ', '1', 'é'].map(ctrlChar), ['\x03', '\x03', '\x1b', '\0', '1', 'é']);
@@ -81,4 +81,20 @@ test('network page: changes read as sentences', () => {
   const t = (kind, key, name, on, look) => changeText({kind, key, name, on}, look)[0];
   assert.deepEqual([t('port', 'tcp 8080', 'web', true), t('port', 'udp 53', '', false), t('vpn', 'AAAA', 'demo', false), t('device', '02:00', '192.0.2.7', true, () => 'phone'), t('firewall', 'on', '', false)],
     ['Port 8080 opened', 'Port 53 (UDP) closed', 'VPN device demo removed', 'New at home: phone', 'Firewall turned off']);
+});
+
+test('diskP and fullest: reserved blocks count as neither used nor free, and the fullest disks come first', () => {
+  const d = (mount, used, free) => ({mount, used, free, total: 100});
+  assert.equal(diskP(d('/', 95, 0)), 100);
+  assert.equal(diskP(undefined), 0);
+  assert.deepEqual(fullest([d('/', 10, 85), d('/a', 1, 94), d('/b', 2, 93), d('/home', 94, 1)]).map(x => x.mount), ['/home', '/', '/b']);
+});
+
+test('bytes: one decimal below 100, and rounding never gives 1024', () => {
+  assert.deepEqual([1023.7, 1023.6 * 1024, 99.96 * 1048576, 15.5 * 2 ** 30, 732 * 2 ** 30].map(n => bytes(n)), ['1.0 KiB', '1.0 MiB', '100 MiB', '15.5 GiB', '732 GiB']);
+});
+
+test('holder: the newest device with an address, not one that left', async () => {
+  const {holder} = await import('./static/js/net.js');
+  assert.equal(holder([{mac: 'old', ip: '192.0.2.7', last: 1}, {mac: 'new', ip: '192.0.2.7', last: 9}], '192.0.2.7').mac, 'new');
 });

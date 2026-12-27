@@ -1,6 +1,7 @@
 // Files: a Dolphin-like manager over /api/files. Paths are relative to home ("." is home).
 // Names come from the disk, so they only reach the page through esc() or textContent, and rows carry indices, never names.
 import {$, $$, esc, api, icon, bytes, date, menu, ask, fail, toast, emit, on, S, set, fileURL, clamp} from './core.js';
+import {diskP} from './dash.js';
 import {edit} from './editor.js';
 import {lang, tokens, html} from './syntax.js';
 
@@ -168,7 +169,7 @@ async function showTrash(noHist) {
 
 async function loadPlaces() {
   try { places = await api('/api/files/places'); } catch (e) { return; }
-  const used = places.total ? (places.total - places.free) / places.total * 100 : 0;
+  const used = diskP(places);
   $('#f-places').innerHTML = '<div class="label">Places</div>' +
     places.places.map(p => `<button class="pl" data-p="${esc(p.path)}">${icon(PLACE_IC[p.name] || 'folder')}<span class="ell">${esc(p.name)}</span></button>`).join('') +
     `<div class="label">System</div><button class="pl" data-trash="1">${icon('trash')}<span>Trash</span></button>` +
@@ -245,7 +246,7 @@ function editPath() {
 function status(note) {
   if (!sel.size) selecting = false;
   const dirs = items.filter(e => e.dir).length, s = [...sel].map(i => items[i]), sz = s.reduce((a, e) => a + (e.dir ? 0 : e.size || 0), 0);
-  const used = places?.total ? (places.total - places.free) / places.total * 100 : 0;
+  const used = diskP(places);
   $('#f-status').innerHTML = `<span>${dirs} folder${dirs === 1 ? '' : 's'}, ${items.length - dirs} file${items.length - dirs === 1 ? '' : 's'}</span>` +
     (s.length ? `<span>${s.length} selected${sz ? ' · ' + bytes(sz) : ''}</span>` : '') + (note ? `<span class="faint">${esc(note)}</span>` : '') +
     (clip ? `<span class="faint">${clip.paths.length} item${clip.paths.length === 1 ? '' : 's'} on the clipboard (${clip.op === 'move' ? 'cut' : 'copied'})</span>` : '') +

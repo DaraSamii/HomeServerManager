@@ -198,7 +198,7 @@ func (w *Watcher) sample(ctx context.Context, i int) {
 		ds = neighbours(n)
 	}
 	var certs []Cert
-	if i%60 == 0 {
+	if i == 0 || i%60 == 1 { // again after a minute: at boot the web server may start later than this page
 		for _, t := range w.certs {
 			certs = append(certs, readCert(ctx, t))
 		}
@@ -442,7 +442,7 @@ func sweep(ctx context.Context, n Network) {
 	}
 	select {
 	case <-ctx.Done():
-	case <-time.After(3 * time.Second): // the kernel asks three times, one second apart
+	case <-time.After(10 * time.Second): // the kernel waits 5 s before it asks a known device again, then asks three times
 	}
 }
 
@@ -558,7 +558,7 @@ func readBlocked(ctx context.Context, n Network) ([]Attempt, string) {
 	return parseBlocked(string(b), zones(n)), ""
 }
 
-var ufwField = regexp.MustCompile(`\b(SRC|DST|PROTO|DPT)=(\S+)`)
+var ufwField = regexp.MustCompile(`\b(IN|SRC|DST|PROTO|DPT)=(\S+)`)
 
 // parseBlocked counts the lines per sender. Traffic to a whole network (discovery, broadcasts) was not meant for this server.
 func parseBlocked(s string, zs []zone) []Attempt {
@@ -579,7 +579,9 @@ func parseBlocked(s string, zs []zone) []Attempt {
 		if a == nil {
 			a = &Attempt{From: src.String(), Who: "anyone", Ports: []string{}}
 			for _, z := range zs[1:3] {
-				if slices.ContainsFunc(z.from, func(s source) bool { return s.net.Contains(src) }) {
+				if slices.ContainsFunc(z.from, func(s source) bool {
+					return s.net.Contains(src) || src.IsLinkLocalUnicast() && s.dev != "" && s.dev == f["IN"] // a link-local sender is on that link
+				}) {
 					a.Who = z.who
 				}
 			}

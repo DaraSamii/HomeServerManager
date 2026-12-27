@@ -11,7 +11,7 @@ const CARDS = [
   ['netHist', 'Network traffic', 'net', 'w4'],
   ['memory', 'Memory', 'mem', 'w3'],
   ['power', 'Power', 'power', 'w3'],
-  ['cores', 'CPU cores', 'cpu', 'w6'],
+  ['cores', 'CPU threads', 'cpu', 'w6'],
   ['sensors', 'Sensors', 'temp', 'w8'],
   ['ioHist', 'Disk activity', 'disk', 'w4'],
   ['storage', 'Storage', 'disk', 'w8'],
@@ -20,6 +20,9 @@ const CARDS = [
 ];
 // Plain names for network interfaces; the kernel name stays visible under them.
 const NETS = [[/^(docker\d|br-[0-9a-f]{12}$)/, 'Docker network'], [/^veth/, 'Container'], [/^(wg|tun|tailscale|ppp|zt)/, 'VPN'], [/^virbr/, 'Virtual machines']];
+// percent as df counts it: blocks reserved for root are neither used nor free
+export const diskP = d => d && d.used + d.free ? d.used / (d.used + d.free) * 100 : 0;
+export const fullest = disks => [...disks].sort((a, b) => diskP(b) - diskP(a)).slice(0, 3);
 export const netName = x => x.wifi ? 'Wi-Fi' : !x.virtual ? (/^ww/.test(x.name) ? 'Mobile data' : 'LAN') : NETS.find(([re]) => re.test(x.name))?.[1] ?? 'Virtual network';
 const RANGES = [[300, '5 min'], [900, '15 min'], [3600, '1 hour']];
 const st = Object.assign({folded: [], hidden: []}, JSON.parse(localStorage.getItem('hsm.dash') || '{}'));
@@ -63,7 +66,7 @@ export function init(el) {
     toggle('folded', h.parentElement.dataset.id);
   });
   $('.dash-grid', el).addEventListener('click', e => { const a = e.target.closest('[data-go]'); if (a) location.hash = a.dataset.go; });
-  on('settings', k => { if (['theme', 'accent', 'tempUnit', '*'].includes(k)) { drawCharts(); render(); } if (k === 'hideVirtual') render(); if (k === 'dashRange') layout(); });
+  on('settings', k => { if (['theme', 'accent', 'tempUnit', '*'].includes(k)) { drawCharts(); render(); } if (k === 'hideVirtual') render(); if (k === 'dashRefresh' || k === '*') $('#d-live').title = `Updates every ${S.dashRefresh} s`; if (k === 'dashRange') layout(); });
   document.addEventListener('visibilitychange', () => { if (live && !document.hidden) poll(); });
   layout();
   links.then(h => { $('#d-links').innerHTML = h; });
@@ -141,14 +144,13 @@ function render() {
   const memP = m.total ? m.used / m.total * 100 : 0, swapP = m.swapTotal ? m.swapUsed / m.swapTotal * 100 : 0;
   const rootDisk = n.disks.find(d => d.mount === '/') || n.disks[0];
   const homeDisk = n.disks.find(d => d.mount === '/home') || rootDisk;
-  const diskP = d => d && d.total ? d.used / d.total * 100 : 0;
 
   $('#d-name', root).textContent = h.name;
   $('#d-sub', root).textContent = `${h.os} · Linux ${h.kernel}`;
   $('#d-stats', root).innerHTML = [
     ['clock', 'Up', dur(h.uptime), 'Booted ' + date(h.boot * 1000)],
     ['cpu', 'Load', n.load[0].toFixed(2), `1, 5, 15 min: ${n.load.map(x => x.toFixed(2)).join(', ')}`],
-    ['proc', 'Tasks', n.tasks[1], `${n.tasks[0]} running of ${n.tasks[1]} threads`],
+    ['proc', 'Threads', n.tasks[1], `${n.tasks[0]} running of ${n.tasks[1]} threads`],
   ].map(([ic, l, v, t]) => `<div class="hs" title="${esc(t)}">${icon(ic)}<span class="faint">${l}</span><b class="tnum">${esc(v)}</b></div>`).join('');
 
   // Overview: one donut per resource, legend beneath with values.
@@ -156,10 +158,10 @@ function render() {
     <div class="legend col">${legend.map(([col, name, val]) => `<span><i style="background:var(${col})"></i>${esc(name)}<b>${esc(val)}</b></span>`).join('')}</div></div>`;
   body('overview').innerHTML = `<div class="ovs">` +
     ring('CPU', [{v: c.user, color: '--s1', title: 'User'}, {v: c.system, color: '--s2', title: 'System'}, {v: c.iowait, color: '--s3', title: 'I/O wait'}, {v: c.steal, color: '--s4', title: 'Steal'}],
-      pct(c.busy), `${c.perCore.length} cores`, [['--s1', 'User', pct(c.user, 1)], ['--s2', 'System', pct(c.system, 1)], ['--s3', 'I/O wait', pct(c.iowait, 1)]], '#proc') +
-    // cache is reclaimable, so only Used fills the ring; cache shows grey like Free
+      pct(c.busy), `${c.perCore.length} threads`, [['--s1', 'User', pct(c.user, 1)], ['--s2', 'System', pct(c.system, 1)], ['--s3', 'I/O wait', pct(c.iowait, 1)]], '#proc') +
+    // the kernel gives cache back when a program needs it, so Available, not MemFree, is what is left
     ring('Memory', [{v: memP, color: '--s1', title: 'Used'}],
-      pct(memP), bytes(m.total), [['--s1', 'Used', bytes(m.used)], ['--fill-3', 'Cache', bytes(m.cache)], ['--fill-3', 'Free', bytes(m.free)]]) +
+      pct(memP), bytes(m.total), [['--s1', 'Used', bytes(m.used)], ['--fill-3', 'Available', bytes(m.available)]]) +
     ring('Swap', [{v: swapP, color: '--s2', title: 'Used'}], m.swapTotal ? pct(swapP) : 'Off', m.swapTotal ? bytes(m.swapTotal) : '',
       [['--s2', 'Used', bytes(m.swapUsed)], ['--fill-3', 'Free', bytes(m.swapTotal - m.swapUsed)]]) +
     ring(homeDisk?.mount === '/home' ? 'Home disk' : 'Disk', [{v: diskP(homeDisk), color: '--s3', title: 'Used'}], pct(diskP(homeDisk)), homeDisk ? bytes(homeDisk.total) : '',
@@ -167,10 +169,10 @@ function render() {
 
   // Status: plain-language lines, each with a status badge.
   const checks = [
-    ['cpu', 'CPU', level(c.busy, 75, 95), `${pct(c.busy)} busy, load ${n.load[0].toFixed(2)} on ${c.perCore.length} cores`],
+    ['cpu', 'CPU', level(c.busy, 75, 95), `${pct(c.busy)} busy, load ${n.load[0].toFixed(2)} on ${c.perCore.length} threads`],
     ['mem', 'Memory', level(memP, 80, 95), `${bytes(m.used)} of ${bytes(m.total)} used`],
     ['swap', 'Swap', m.swapTotal ? level(swapP, 50, 85) : 'good', m.swapTotal ? `${bytes(m.swapUsed)} of ${bytes(m.swapTotal)} used` : 'No swap configured'],
-    ...n.disks.slice(0, 3).map(d => ['disk', 'Disk ' + d.mount, level(diskP(d), 85, 95), `${bytes(d.free)} free of ${bytes(d.total)}`]),
+    ...fullest(n.disks).map(d => ['disk', 'Disk ' + d.mount, level(diskP(d), 85, 95), `${bytes(d.free)} free of ${bytes(d.total)}`]),
     ['temp', 'Temperature', n.cpuTemp ? tempLevel(n.cpuTemp, cpuCrit()) : 'good', n.cpuTemp ? `CPU at ${temp(n.cpuTemp)}` : 'No CPU sensor found'],
   ];
   const worst = checks.some(x => x[2] === 'critical') ? 'critical' : checks.some(x => x[2] === 'warning') ? 'warning' : 'good';
@@ -187,8 +189,8 @@ function render() {
 
   // Memory
   setMeta('memory', bytes(m.total));
-  body('memory').innerHTML = stack([[m.used, '--s1', 'Used'], [m.cache, null, 'Cache'], [m.free, null, 'Free']], m.total) +
-    tiles([['Used', pct(memP), bytes(m.used), memP], ['Available', bytes(m.available), 'free + cache'], ['Cache', bytes(m.cache), 'freed when needed'],
+  body('memory').innerHTML = stack([[m.used, '--s1', 'Used'], [m.available, null, 'Available']], m.total) +
+    tiles([['Used', pct(memP), bytes(m.used), memP], ['Available', bytes(m.available), 'free + cache'], ['Cache', bytes(m.cache), 'part of available'],
       ['Swap', m.swapTotal ? pct(swapP) : 'Off', m.swapTotal ? `${bytes(m.swapUsed)} of ${bytes(m.swapTotal)}` : '', m.swapTotal ? swapP : null]], 'pair');
 
   // Power
@@ -252,7 +254,8 @@ function render() {
     <a class="more" data-go="#proc">Open Processes ${icon('fwd')}</a>` : '';
 }
 
-const cpuCrit = () => now.temps.find(t => t.c === now.cpuTemp)?.crit;
+// without a CPU sensor, cpuTemp is the hottest reading of all
+const cpuCrit = () => { const at = now.temps.filter(t => t.c === now.cpuTemp); return (at.find(t => group(t.chip)[0] === 'CPU') ?? at[0])?.crit; };
 const tempLevel = (c, crit) => crit ? level(c, crit - 15, crit - 5) : level(c, 80, 95);
 // heat: the status colour blended by temperature, so it reaches pure warning/critical exactly where tempLevel does (30 °C is cool).
 const heat = t => {
@@ -261,7 +264,7 @@ const heat = t => {
   return `color-mix(in oklab, var(--critical) ${Math.round(Math.min(1, (t.c - warn) / (crit - warn)) * 100)}%, var(--warning))`;
 };
 const heatPos = t => Math.min(1, Math.max(.03, t.c / (t.crit || 100)));
-const GROUPS = [[/^(coretemp|k10temp|zenpower|cpu_thermal)/, 'CPU', 'cpu'], [/^(nvme|drivetemp)/, 'Storage', 'disk'], [/^(amdgpu|nouveau|radeon|i915|xe)/, 'GPU', 'chart'],
+const GROUPS = [[/^(coretemp|k10temp|zenpower|cpu_thermal|soc_thermal)/, 'CPU', 'cpu'], [/^(nvme|drivetemp)/, 'Storage', 'disk'], [/^(amdgpu|nouveau|radeon|i915|xe)/, 'GPU', 'chart'],
   [/^(iwlwifi|ath|mt7|rtw)/, 'Wi-Fi', 'net'], [/^(acpitz|pch_|thinkpad|dell|asus|it87|nct)/, 'Motherboard', 'host']];
 const rank = chip => { const i = GROUPS.findIndex(([re]) => re.test(chip)); return i < 0 ? GROUPS.length : i; };
 // Plain names for the labels drivers report. The backend numbers unlabelled inputs ("1"); those show the device instead.

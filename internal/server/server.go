@@ -76,7 +76,11 @@ func API(d Deps) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/processes", func(w http.ResponseWriter, r *http.Request) {
 		procs := d.Procs.Snapshot()
-		writeJSON(w, 200, map[string]any{"summary": d.Sys.Read(len(procs)), "procs": procs, "uid": d.UID})
+		sum := d.Sys.Read(len(procs))
+		if d.Dash != nil {
+			sum.CPU = d.Dash.Snapshot().CPU.Busy
+		}
+		writeJSON(w, 200, map[string]any{"summary": sum, "procs": procs, "uid": d.UID})
 	})
 	mux.HandleFunc("POST /api/processes/{pid}/signal", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ Signal string }

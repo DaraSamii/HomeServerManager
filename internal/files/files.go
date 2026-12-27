@@ -69,6 +69,9 @@ type Entry struct {
 
 func entry(name string, fi fs.FileInfo) Entry {
 	e := Entry{Name: name, Dir: fi.IsDir(), Size: fi.Size(), Mtime: fi.ModTime().UnixMilli(), Mode: fi.Mode().Perm().String()}
+	if e.Dir {
+		e.Mode = "d" + e.Mode[1:]
+	}
 	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
 		e.Owner = int(st.Uid)
 	}
@@ -121,7 +124,7 @@ type Info struct {
 	Abs     string `json:"abs"`
 	Items   int    `json:"items"`
 	Total   int64  `json:"total"`
-	Partial bool   `json:"partial,omitempty"` // the walk stopped at the time limit
+	Partial bool   `json:"partial,omitempty"` // the walk stopped at the time limit or met a folder it may not read
 	Target  string `json:"target,omitempty"`  // symlink target
 }
 
@@ -141,7 +144,11 @@ func (f *Files) Stat(p string) (Info, error) {
 		in.Total = 0
 		stop := time.Now().Add(3 * time.Second)
 		fs.WalkDir(f.root.FS(), p, func(q string, d fs.DirEntry, err error) error {
-			if err != nil || q == p {
+			if err != nil {
+				in.Partial = true
+				return nil
+			}
+			if q == p {
 				return nil
 			}
 			if time.Now().After(stop) {
@@ -463,8 +470,8 @@ type Place struct {
 	Path string `json:"path"`
 }
 
-// Places lists home and the usual XDG folders that exist, plus free and total bytes on the home filesystem.
-func (f *Files) Places() ([]Place, uint64, uint64) {
+// Places lists home and the usual XDG folders that exist, plus free, used and total bytes on the home filesystem.
+func (f *Files) Places() ([]Place, uint64, uint64, uint64) {
 	out := []Place{{"Home", "."}}
 	for _, n := range []string{"Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos", "Public", "Templates"} {
 		if fi, err := f.root.Stat(n); err == nil && fi.IsDir() {
@@ -473,9 +480,10 @@ func (f *Files) Places() ([]Place, uint64, uint64) {
 	}
 	var st syscall.Statfs_t
 	if syscall.Statfs(f.Home, &st) != nil {
-		return out, 0, 0
+		return out, 0, 0, 0
 	}
-	return out, st.Bavail * uint64(st.Bsize), st.Blocks * uint64(st.Bsize)
+	bs := uint64(st.Bsize)
+	return out, st.Bavail * bs, (st.Blocks - st.Bfree) * bs, st.Blocks * bs
 }
 
 // Trash: the layout below (files/ plus info/NAME.trashinfo holding Path= and DeletionDate=) was written from

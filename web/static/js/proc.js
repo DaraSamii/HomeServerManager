@@ -129,7 +129,7 @@ function render() {
   if (!data) return;
   const s = data.summary, memP = s.memTotal ? s.memUsed / s.memTotal * 100 : 0, loadP = s.load[0] / s.cores * 100;
   $('#p-sum').innerHTML = [
-    ['cpu', 'CPU', pct(s.cpu, 1), s.cpu, `${s.cores} cores`],
+    ['cpu', 'CPU', pct(s.cpu, 1), s.cpu, `${s.cores} threads`],
     ['mem', 'Memory', bytes(s.memUsed), memP, `of ${bytes(s.memTotal)}`],
     ['chart', 'Load', s.load[0].toFixed(2), loadP, s.load.slice(1).map(x => x.toFixed(2)).join(' · ') + ' (5, 15 min)'],
     ['proc', 'Processes', String(s.procs), null, paused ? 'Paused' : 'Updated every 2 s'],

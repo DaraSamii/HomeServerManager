@@ -220,3 +220,15 @@ func TestSave(t *testing.T) {
 		t.Errorf("temp file left behind: %s", names(es))
 	}
 }
+
+func TestStatFolder(t *testing.T) {
+	f, home := setup(t)
+	os.WriteFile(filepath.Join(home, "a"), []byte("1234"), 0o644)
+	if in, _ := f.Stat("."); in.Partial || in.Total != 4 || in.Mode[0] != 'd' {
+		t.Errorf("readable folder: %+v", in)
+	}
+	os.Mkdir(filepath.Join(home, "locked"), 0)
+	if in, _ := f.Stat("."); os.Getuid() != 0 && !in.Partial {
+		t.Errorf("a folder that cannot be read must mark the size as partial: %+v", in)
+	}
+}

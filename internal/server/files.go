@@ -90,8 +90,8 @@ func filesRoutes(mux *http.ServeMux, f *files.Files) {
 		writeJSON(w, 200, map[string]any{"hits": hits, "partial": partial})
 	})
 	mux.HandleFunc("GET /api/files/places", func(w http.ResponseWriter, r *http.Request) {
-		ps, free, total := f.Places()
-		writeJSON(w, 200, map[string]any{"places": ps, "free": free, "total": total, "home": f.Home})
+		ps, free, used, total := f.Places()
+		writeJSON(w, 200, map[string]any{"places": ps, "free": free, "used": used, "total": total, "home": f.Home})
 	})
 	mux.HandleFunc("GET /api/files/download", func(w http.ResponseWriter, r *http.Request) {
 		fh, fi, err := f.OpenFile(q(r, "path"))
@@ -202,7 +202,11 @@ func filesRoutes(mux *http.ServeMux, f *files.Files) {
 					return nil
 				}
 				defer in.Close()
-				out, err := zw.Create(rel)
+				h := &zip.FileHeader{Name: rel, Method: zip.Deflate}
+				if fi, err := in.Stat(); err == nil {
+					h.Modified = fi.ModTime()
+				}
+				out, err := zw.CreateHeader(h)
 				if err != nil {
 					return err
 				}
